@@ -23,9 +23,9 @@ import {
   ChevronDown,
   ChevronUp,
   AlertTriangle,
-  Calendar,
 } from 'lucide-react-native';
 import { calculateCSPMetrics, CSPTradeMetrics } from '../services/cspMath';
+import { cspDecisionLine, cspScoreLabel } from '../services/cspDisplay';
 import { getMarketQuote, getPutOptionChain, CSPOptionContract } from '../services/publicApi';
 import { FREE_TIER_COPY } from '../services/freeTierQuota';
 import { checkEarningsRisk, EarningsRiskResult } from '../services/earningsService';
@@ -477,9 +477,6 @@ export default function Calculator({
   };
 
   const parsedContracts = Math.max(1, parseInt(contracts, 10) || 1);
-  const parsedPremium = Math.max(0, parseFloat(premium) || 0);
-  const parsedCommissions = Math.max(0, parseFloat(commissions) || 0);
-  const totalCashCollected = Math.max(0, parsedPremium * 100 * parsedContracts - parsedCommissions);
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -560,20 +557,33 @@ export default function Calculator({
           </View>
         )}
 
-        {/* EARNINGS CLIFF RISK WARNING BANNER */}
-        {earningsRisk.hasEarningsRisk && (
-          <View style={styles.earningsBanner}>
-            <Calendar size={16} color="#EF4444" style={{ marginRight: 8 }} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.earningsBannerTitle}>
-                Earnings Risk: {ticker.toUpperCase()} on {earningsRisk.earningsDate}
-              </Text>
-              <Text style={styles.earningsBannerDesc}>
-                Earnings release scheduled {earningsRisk.daysUntilEarnings === 0 ? 'today' : `in ${earningsRisk.daysUntilEarnings} days`}, before this option expires. High risk of volatility collapse and post-earnings gap down.
-              </Text>
+        {/* Trade inputs stay open. Strike, premium, contracts, and days are the decision. */}
+        <View style={styles.tradeInputCard}>
+          <View style={styles.formMatrix}>
+            <View style={styles.tradeInputWide}>
+              <Text style={styles.mLabel}>Stock ($)</Text>
+              <TextInput style={styles.mInput} value={stockPrice} onChangeText={setStockPrice} keyboardType="decimal-pad" />
+            </View>
+            <View style={styles.tradeInputWide}>
+              <Text style={styles.mLabel}>Strike ($)</Text>
+              <TextInput style={styles.mInput} value={strikePrice} onChangeText={setStrikePrice} keyboardType="decimal-pad" />
+            </View>
+            <View style={styles.tradeInputWide}>
+              <Text style={styles.mLabel}>Premium ($)</Text>
+              <TextInput style={styles.mInput} value={premium} onChangeText={setPremium} keyboardType="decimal-pad" />
             </View>
           </View>
-        )}
+          <View style={[styles.formMatrix, { marginTop: 8 }]}>
+            <View style={styles.tradeInputHalf}>
+              <Text style={styles.mLabel}>Contracts</Text>
+              <TextInput style={styles.mInput} value={contracts} onChangeText={setContracts} keyboardType="number-pad" />
+            </View>
+            <View style={styles.tradeInputHalf}>
+              <Text style={styles.mLabel}>Days to expiration</Text>
+              <TextInput style={styles.mInput} value={dte} onChangeText={handleDteChange} keyboardType="number-pad" />
+            </View>
+          </View>
+        </View>
 
         {/* DTE Syncing Spinner or 0DTE Indicator */}
         {isSyncingDte && (
@@ -596,54 +606,42 @@ export default function Calculator({
           </View>
         )}
 
-        {/* 2. HERO SCORECARD & "THE BIG THREE" INCOME CARD */}
+        {/* 2. THE FOUR DECISION NUMBERS */}
         {metrics && (
           <View style={styles.scoreCard}>
-            <View style={styles.scoreHeroRow}>
-              {/* Left: Circular Health Score Gauge */}
-              <View style={styles.scoreGaugeContainer}>
-                <View style={[styles.scoreRing, { borderColor: getScoreColor(metrics.score) }]}>
-                  <Text style={[styles.scoreRingNumber, { color: getScoreColor(metrics.score) }]}>
-                    {metrics.score}
-                  </Text>
-                  <Text style={styles.scoreRingDenominator}>/100</Text>
-                </View>
-                <View style={[styles.scorePill, { backgroundColor: `${getScoreColor(metrics.score)}22`, borderColor: getScoreColor(metrics.score) }]}>
-                  <Text style={[styles.scorePillText, { color: getScoreColor(metrics.score) }]}>
-                    {metrics.recommendationTitle}
-                  </Text>
-                </View>
+            <View style={[styles.decisionPill, { backgroundColor: `${getScoreColor(metrics.score)}22`, borderColor: getScoreColor(metrics.score) }]}>
+              <Text style={[styles.decisionPillText, { color: getScoreColor(metrics.score) }]}>
+                {metrics.score} · {cspScoreLabel(metrics.score, metrics.isITM, earningsRisk.hasEarningsRisk)}
+              </Text>
+            </View>
+            <View style={styles.decisionGrid}>
+              <View style={styles.decisionCell}>
+                <Text style={styles.heroMetricLabelSmall}>Cash collected</Text>
+                <Text style={styles.heroMetricCash}>
+                  +${metrics.netPremium.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </Text>
               </View>
-
-              {/* Right: The Big Three Income Metrics */}
-              <View style={styles.heroMetricsCol}>
-                <View style={styles.heroMetricItem}>
-                  <Text style={styles.heroMetricLabel}>Total Cash Income</Text>
-                  <Text style={styles.heroMetricCash}>
-                    +${metrics.netPremium.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-                  </Text>
-                  <Text style={styles.heroMetricSub}>
-                    Basis: ${metrics.effectiveCostBasis.toFixed(2)} ({metrics.effectiveDiscountPercent}% discount)
-                  </Text>
-                </View>
-
-                <View style={styles.heroMetricDivider} />
-
-                <View style={styles.heroRowBottom}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.heroMetricLabelSmall}>Collateral</Text>
-                    <Text style={styles.heroMetricValSmall}>${metrics.collateralRequired.toLocaleString()}</Text>
-                    <Text style={styles.heroMetricSubSmall}>{parsedContracts * 100} shares</Text>
-                  </View>
-
-                  <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                    <Text style={styles.heroMetricLabelSmall}>Annual APR</Text>
-                    <Text style={styles.heroMetricValSuccess}>{metrics.annualizedApr}%</Text>
-                    <Text style={styles.heroMetricSubSmall}>Return: {metrics.returnOnCapitalPercent}%</Text>
-                  </View>
-                </View>
+              <View style={styles.decisionCell}>
+                <Text style={styles.heroMetricLabelSmall}>Cash set aside</Text>
+                <Text style={styles.heroMetricValSmall}>${metrics.collateralRequired.toLocaleString()}</Text>
+              </View>
+              <View style={styles.decisionCell}>
+                <Text style={styles.heroMetricLabelSmall}>This trade</Text>
+                <Text style={styles.heroMetricValSmall}>{metrics.returnOnCapitalPercent}%</Text>
+              </View>
+              <View style={styles.decisionCell}>
+                <Text style={styles.heroMetricLabelSmall}>Annualized</Text>
+                <Text style={styles.heroMetricValSuccess}>{metrics.annualizedApr}%</Text>
               </View>
             </View>
+            <Text style={styles.decisionLine}>
+              {cspDecisionLine({
+                breakeven: metrics.effectiveCostBasis,
+                isITM: metrics.isITM,
+                cushionPercent: metrics.safetyCushionPercent,
+                earningsDate: earningsRisk.hasEarningsRisk && earningsRisk.earningsDate ? earningsRisk.earningsDate : undefined,
+              })}
+            </Text>
           </View>
         )}
 
@@ -788,7 +786,7 @@ export default function Calculator({
           ) : (
             <TouchableOpacity style={styles.paywallOverlay} onPress={onOpenPaywall} activeOpacity={0.85}>
               <Sparkles size={20} color="#F59E0B" style={{ marginRight: 8 }} />
-              <Text style={styles.paywallText}>Unlock Live Option Chains & 1-Tap Auto-fill</Text>
+              <Text style={styles.paywallText}>Live strikes are a Pro feature. Enter the strike and premium above.</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -832,11 +830,11 @@ export default function Calculator({
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Target size={15} color="#60A5FA" style={{ marginRight: 6 }} />
-                <Text style={styles.drawerTitle}>Trade Details, Greeks & Adjustments</Text>
+                <Text style={styles.drawerTitle}>More detail</Text>
               </View>
               {metrics?.greeks && (
                 <Text style={styles.drawerSummaryText} numberOfLines={1}>
-                  Win Rate {metrics.greeks.probabilityOfProfit}%  •  Daily Income +${(metrics.greeks.thetaPerDay * parsedContracts * 100).toFixed(2)}/d  •  {dte} Days Left
+                  Chance it expires worthless {metrics.greeks.probabilityOfProfit}%  •  {dte} days
                 </Text>
               )}
             </View>
@@ -860,7 +858,7 @@ export default function Calculator({
                   </View>
                   <View style={styles.greekDivider} />
                   <View style={styles.greekItem}>
-                    <Text style={styles.greekLabel}>Win Prob</Text>
+                    <Text style={styles.greekLabel}>Expires worthless</Text>
                     <Text style={styles.greekValSuccess}>{metrics.greeks.probabilityOfProfit}%</Text>
                   </View>
                   <View style={styles.greekDivider} />
@@ -915,37 +913,6 @@ export default function Calculator({
                 </View>
               )}
 
-              {/* Manual Parameter Fine-Tuning Matrix */}
-              <View style={styles.manualInputsSection}>
-                <Text style={styles.manualInputsTitle}>Manual Trade Fine-Tuning</Text>
-                <View style={styles.formMatrix}>
-                  <View style={styles.mCol}>
-                    <Text style={styles.mLabel}>Stock ($)</Text>
-                    <TextInput style={styles.mInput} value={stockPrice} onChangeText={setStockPrice} keyboardType="decimal-pad" />
-                  </View>
-                  <View style={styles.mCol}>
-                    <Text style={styles.mLabel}>Strike ($)</Text>
-                    <TextInput style={styles.mInput} value={strikePrice} onChangeText={setStrikePrice} keyboardType="decimal-pad" />
-                  </View>
-                  <View style={styles.mCol}>
-                    <Text style={styles.mLabel}>Prem ($)</Text>
-                    <TextInput style={styles.mInput} value={premium} onChangeText={setPremium} keyboardType="decimal-pad" />
-                  </View>
-                  <View style={styles.mCol}>
-                    <Text style={styles.mLabel}>Cnts</Text>
-                    <TextInput style={styles.mInput} value={contracts} onChangeText={setContracts} keyboardType="number-pad" />
-                  </View>
-                  <View style={styles.mCol}>
-                    <Text style={styles.mLabel}>DTE</Text>
-                    <TextInput style={styles.mInput} value={dte} onChangeText={handleDteChange} keyboardType="number-pad" />
-                  </View>
-                </View>
-                <View style={styles.helperBar}>
-                  <Text style={styles.helperBarText}>
-                    Total Net Premium Collected: <Text style={{ color: '#10B981', fontWeight: '800' }}>+${totalCashCollected.toFixed(2)}</Text> ({parsedContracts * 100} shares locked)
-                  </Text>
-                </View>
-              </View>
             </View>
           )}
         </View>
@@ -970,6 +937,46 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     borderWidth: 1,
     borderColor: '#1E293B',
+  },
+  tradeInputCard: {
+    backgroundColor: '#161E2E',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+  },
+  tradeInputWide: {
+    width: '31%',
+  },
+  tradeInputHalf: {
+    width: '48%',
+  },
+  decisionPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  decisionPillText: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  decisionGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  decisionCell: {
+    width: '50%',
+    marginBottom: 12,
+  },
+  decisionLine: {
+    color: '#CBD5E1',
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
   },
   scoreCard: {
     backgroundColor: '#161E2E',
@@ -1438,13 +1445,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#0B0F19',
     borderRadius: 9,
     paddingVertical: 12,
+    paddingHorizontal: 12,
     borderWidth: 1,
     borderColor: '#334155',
   },
   paywallText: {
+    flex: 1,
     color: '#F59E0B',
     fontSize: 12.5,
     fontWeight: '700',
+    lineHeight: 18,
   },
   freeTierNote: {
     color: '#94A3B8',

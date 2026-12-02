@@ -226,7 +226,7 @@ export default function MonthlyIncomeChart({
             colors={['#3B82F6', '#10B981']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
-            style={[styles.progressBarFill, { width: `${pacing.percentOfGoal}%` }]}
+            style={[styles.progressBarFill, { width: `${Math.min(100, Math.max(0, pacing.percentOfGoal))}%` }]}
           />
         </View>
 

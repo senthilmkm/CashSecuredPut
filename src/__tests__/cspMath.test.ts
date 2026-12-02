@@ -1,5 +1,6 @@
 declare const process: any;
 import { calculateCSPMetrics, calculateRollCSP, calculateCSPTimeDecay } from '../services/cspMath';
+import { calculateWheelSummary } from '../services/wheelMath';
 import {
   pruneHistoryByRetention,
   CSPTrade,
@@ -12,6 +13,7 @@ import { checkEarningsRisk } from '../services/earningsService';
 import { getMarketSessionStatus } from '../services/marketHours';
 import { isCustomerEntitled } from '../services/entitlementUtils';
 import { decideClaim, emptyFlags } from '../services/freeTierQuota';
+import { cspDecisionLine, cspScoreLabel, formatClosedWinRate } from '../services/cspDisplay';
 
 import { groupTradesByMonth, calculateGoalPacing } from '../services/incomeAnalytics';
 import pricingConfig from '../constants/pricing.json';
@@ -188,9 +190,11 @@ export function runCSPMathTests() {
   assert(prunedForever.length === 3, 'Retention 9999 preserves all historical records indefinitely');
 
   // Test 9: Earnings Risk Detection
-  const nvdaEarningsRisk = checkEarningsRisk('NVDA', 30);
-  assert(nvdaEarningsRisk.hasEarningsRisk === true, 'NVDA 30 DTE detects upcoming earnings announcement');
-  assert(nvdaEarningsRisk.earningsDate !== undefined, 'Earnings date returned for NVDA');
+  const nvdaEarningsRisk = checkEarningsRisk('NVDA', '2027-02-25');
+  assert(nvdaEarningsRisk.hasEarningsRisk === true, 'NVDA expiration on the earnings date detects the announcement');
+  assert(nvdaEarningsRisk.earningsDate === '2027-02-25', 'Earnings date returned for NVDA');
+  const nvdaBeforeEarnings = checkEarningsRisk('NVDA', '2026-12-15');
+  assert(nvdaBeforeEarnings.hasEarningsRisk === false, 'A put that expires before earnings does not show an earnings warning');
 
   const spyEarningsRisk = checkEarningsRisk('SPY', 30);
   assert(spyEarningsRisk.hasEarningsRisk === false, 'Index ETF SPY has no single-stock earnings risk');
@@ -361,12 +365,33 @@ export function runCSPMathTests() {
   assert(prevMonthBucket.assignedCount === 1, 'Previous month assigned count = 1');
   assert(prevMonthBucket.winRatePercent === 0, 'Previous month assigned trade = 0% win rate');
 
+  const closedThisMonth = groupTradesByMonth([
+    {
+      id: 'closed-later',
+      ticker: 'AAPL',
+      stockPrice: 150,
+      strikePrice: 140,
+      premium: 1,
+      contracts: 1,
+      commissions: 0,
+      expirationDate: '2026-12-20',
+      dte: 30,
+      status: 'expired_worthless',
+      createdAt: new Date(currentYear, currentMonth - 4, 2).toISOString(),
+      closedAt: new Date(currentYear, currentMonth, 8).toISOString(),
+    },
+  ], 6);
+  assert(closedThisMonth[closedThisMonth.length - 1].netIncome === 100, 'Realized premium is counted in the month the trade closed');
+  assert(closedThisMonth[closedThisMonth.length - 5].netIncome === 0, 'The month the trade was opened does not receive the realized premium');
+
   // Test 14: Annual Cash Flow Goal Pacing
   const pacingRes = calculateGoalPacing(buckets, 5000);
   const totalExpectedYtd = expectedThisMonthNet + expectedPrevMonthNet; // 1946.50
   assert(pacingRes.totalYtd === totalExpectedYtd, `Total YTD matches summed monthly buckets ($${totalExpectedYtd})`);
   assert(pacingRes.percentOfGoal > 0, `Percent of annual goal > 0% (${pacingRes.percentOfGoal}%)`);
   assert(pacingRes.projectedAnnual > 0, `Projected annual run rate > 0 ($${pacingRes.projectedAnnual})`);
+  const aheadOfGoal = calculateGoalPacing(buckets, 1000);
+  assert(aheadOfGoal.percentOfGoal > 100, 'Beating the annual goal reports more than 100%');
 
   // Test 15: Wheel Strategy Ledger & Cost Basis Math
   // Scenario: AAPL $200 Put assigned (+ $5.00 put premium).
@@ -378,18 +403,27 @@ export function runCSPMathTests() {
   const cc2Prem = 4.00;
   const shares = 100;
 
-  const totalOptionIncome = (putPrem + cc1Prem + cc2Prem) * shares; // $1,200
-  const netCostBasisPerShare = initialStrike - (totalOptionIncome / shares); // 200 - 12 = $188
-  const capitalGainOnAssignment = (215 - initialStrike) * shares; // ($215 - $200) * 100 = $1,500
-  const totalWheelPnl = totalOptionIncome + capitalGainOnAssignment; // $2,700
-  const totalCollateralLocked = initialStrike * shares; // $20,000
-  const wheelRocPercent = (totalWheelPnl / totalCollateralLocked) * 100; // 13.5%
-
-  assert(totalOptionIncome === 1200, 'Wheel total options premium collected = $1,200');
-  assert(netCostBasisPerShare === 188, 'Net cost basis reduced to $188/share');
-  assert(capitalGainOnAssignment === 1500, 'Capital gain on called-away shares = $1,500');
-  assert(totalWheelPnl === 2700, 'Total Wheel realized profit = $2,700');
-  assert(wheelRocPercent === 13.5, 'Total Wheel ROC = 13.5%');
+  const wheelLedger = calculateWheelSummary({
+    initialStrike,
+    initialPutPremium: putPrem,
+    shares,
+    coveredCallsSold: [
+      { id: 'cc1', strike: 210, premium: cc1Prem, dte: 30, dateSold: '2026-01-01', status: 'expired' },
+      { id: 'cc2', strike: 215, premium: cc2Prem, dte: 30, dateSold: '2026-02-01', status: 'assigned' },
+    ],
+  });
+  assert(wheelLedger.totalIncome === 1200, 'Wheel total options premium collected = $1,200');
+  assert(wheelLedger.currentNetCostBasisPerShare === 188, 'Net cost basis reduced to $188/share');
+  assert(wheelLedger.capitalGain === 1500, 'Capital gain on called-away shares = $1,500');
+  assert(wheelLedger.totalRealizedPnl === 2700, 'Total Wheel realized profit = $2,700');
+  assert(wheelLedger.overallRocPercent === 13.5, 'Completed wheel return includes the stock gain: 13.5%');
+  const openWheel = calculateWheelSummary({
+    initialStrike,
+    initialPutPremium: putPrem,
+    shares,
+    coveredCallsSold: [],
+  });
+  assert(openWheel.overallRocPercent === 2.5, 'An open wheel return is premium divided by cash set aside');
 
   // Test 16: Zero & Extreme DTE Edge Cases in Time Decay
   const zeroDteDecay = calculateCSPTimeDecay({ premium: 5.00, dte: 0, intervals: 10 });
@@ -560,6 +594,21 @@ export function runCSPMathTests() {
   const currentSession = getMarketSessionStatus();
   assert(typeof currentSession.isOpen === 'boolean', 'Current runtime session returns boolean isOpen');
   assert(currentSession.label.length > 0, 'Current runtime session returns descriptive label');
+
+  // Test 26: Analyzer labels stay specific for a cash-secured put
+  assert(cspScoreLabel(82, false, false) === 'Solid', 'A high score reads Solid');
+  assert(cspScoreLabel(55, false, false) === 'Fair', 'A middle score reads Fair');
+  assert(cspScoreLabel(20, false, false) === 'Weak', 'A low score reads Weak');
+  assert(cspScoreLabel(90, true, false) === 'In the money', 'Assignment risk outranks a high score');
+  assert(cspScoreLabel(90, true, true) === 'Earnings', 'Earnings risk outranks assignment');
+  const openLine = cspDecisionLine({ breakeven: 166.8, isITM: false, cushionPercent: 7.3 });
+  assert(openLine === 'Breakeven $166.80. Strike is 7.3% below the stock.', 'Open put line names breakeven and cushion');
+  const earningsLine = cspDecisionLine({ breakeven: 166.8, isITM: false, cushionPercent: 7.3, earningsDate: 'Jan 28' });
+  assert(earningsLine.includes('Earnings on Jan 28, before expiration.'), 'Earnings appears only when a date is passed');
+  const itmLine = cspDecisionLine({ breakeven: 166.8, isITM: true, cushionPercent: -2 });
+  assert(itmLine.includes('Strike is above the stock. Assignment is likely.'), 'In-the-money line names assignment');
+  assert(formatClosedWinRate(0, 0) === '—', 'No closed trades is not a 100% win rate');
+  assert(formatClosedWinRate(4, 3) === '75%', 'Win rate counts expired-worthless closes only');
 
   console.log(`\nResults: ${passed} passed, ${failed} failed.\n`);
 

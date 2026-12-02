@@ -61,8 +61,9 @@ export function groupTradesByMonth(history: CSPTrade[], monthsToShow: number = 6
 
   // Populate trade metrics into monthly buckets
   for (const trade of history) {
-    if (!trade.createdAt) continue;
-    const tradeDate = new Date(trade.createdAt);
+    const incomeDate = trade.closedAt || trade.createdAt;
+    if (!incomeDate) continue;
+    const tradeDate = new Date(incomeDate);
     if (isNaN(tradeDate.getTime())) continue;
 
     const key = `${tradeDate.getFullYear()}-${String(tradeDate.getMonth() + 1).padStart(2, '0')}`;
@@ -109,12 +110,13 @@ export function calculateGoalPacing(buckets: MonthlyIncomeBucket[], annualGoal: 
 
   const runRateMonthly = parseFloat((totalYtd / activeMonthCount).toFixed(2));
   const projectedAnnual = parseFloat((runRateMonthly * 12).toFixed(2));
-  const safeGoal = Math.max(1, annualGoal);
-  const percentOfGoal = Math.min(100, parseFloat(((totalYtd / safeGoal) * 100).toFixed(1)));
+  const percentOfGoal = annualGoal > 0
+    ? parseFloat(((totalYtd / annualGoal) * 100).toFixed(1))
+    : 0;
 
   return {
     totalYtd,
-    annualGoal: safeGoal,
+    annualGoal: annualGoal > 0 ? annualGoal : 0,
     percentOfGoal,
     runRateMonthly,
     projectedAnnual,

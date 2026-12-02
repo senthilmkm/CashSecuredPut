@@ -11,6 +11,7 @@ export interface CSPTrade {
   notes?: string;
   status: 'active' | 'expired_worthless' | 'assigned' | 'closed_early';
   createdAt: string;
+  closedAt?: string;
   rolledFromId?: string;
   cumulativePremium?: number;
   cumulativeCostBasisCredit?: number;

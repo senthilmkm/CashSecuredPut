@@ -51,6 +51,17 @@ export default function Onboarding({
     }
   };
 
+  const handleContinueFree = () => {
+    Alert.alert(
+      'Continue with the free tier?',
+      FREE_TIER_COPY.summary,
+      [
+        { text: 'Continue Free', style: 'cancel', onPress: onComplete },
+        { text: 'Start 7-Day Free Trial', onPress: onOpenPaywall },
+      ]
+    );
+  };
+
   const handleRestore = async () => {
     try {
       setIsRestoring(true);
@@ -81,7 +92,7 @@ export default function Onboarding({
           </View>
 
           <TouchableOpacity
-            onPress={onComplete}
+            onPress={currentSlide === 2 && !isReplay ? handleContinueFree : onComplete}
             activeOpacity={0.7}
             hitSlop={{ top: 12, bottom: 12, left: 14, right: 14 }}
             style={styles.skipButton}
@@ -217,7 +228,7 @@ export default function Onboarding({
 
               <Text style={styles.title}>Never Miss an Expiration or Assignment</Text>
               <Text style={styles.subtitle}>
-                Get automated expiration alerts before expiration day. If a trade tests your strike, use the Roll Simulator to defend your capital for a net credit.
+                Expiration alerts and the roll simulator are included with the 7-day Pro trial.
               </Text>
 
               {/* Push Alert Preview Card */}
@@ -286,12 +297,11 @@ export default function Onboarding({
 
               <TouchableOpacity
                 style={styles.secondaryButton}
-                onPress={onComplete}
+                onPress={handleContinueFree}
                 activeOpacity={0.7}
               >
                 <Text style={styles.secondaryButtonText}>Continue with Free Tier</Text>
               </TouchableOpacity>
-              <Text style={styles.freeTierCaption}>{FREE_TIER_COPY.short}</Text>
 
               <TouchableOpacity
                 style={styles.restoreButton}
@@ -646,14 +656,6 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     fontSize: 13,
     fontWeight: '500',
-  },
-  freeTierCaption: {
-    color: '#94A3B8',
-    fontSize: 12,
-    lineHeight: 16,
-    textAlign: 'center',
-    marginTop: 8,
-    paddingHorizontal: 12,
   },
   restoreButton: {
     paddingVertical: 6,

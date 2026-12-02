@@ -29,6 +29,7 @@ import {
   ChevronUp,
 } from 'lucide-react-native';
 import { getMarketQuote } from '../services/publicApi';
+import { calculateWheelSummary } from '../services/wheelMath';
 
 export interface WheelPosition {
   id: string;
@@ -36,6 +37,7 @@ export interface WheelPosition {
   phase: 'csp' | 'assigned_shares' | 'covered_call' | 'completed';
   initialStrike: number;
   initialPutPremium: number; // per share
+  putDte?: number;
   shares: number; // usually 100
   assignedDate?: string;
   assignedPrice?: number;
@@ -72,6 +74,7 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
   const [newTicker, setNewTicker] = useState('NVDA');
   const [newStrike, setNewStrike] = useState('115.00');
   const [newPutPremium, setNewPutPremium] = useState('3.20');
+  const [newPutDte, setNewPutDte] = useState('30');
   const [newShares, setNewShares] = useState('100');
 
   // Form states for adding Covered Call
@@ -171,9 +174,10 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
     const s = parseFloat(newStrike);
     const p = parseFloat(newPutPremium);
     const sh = parseInt(newShares, 10) || 100;
+    const dteValue = parseInt(newPutDte, 10);
 
-    if (!t || isNaN(s) || s <= 0 || isNaN(p) || p <= 0) {
-      Alert.alert('Invalid Input', 'Please enter valid ticker, strike, and premium.');
+    if (!t || isNaN(s) || s <= 0 || isNaN(p) || p <= 0 || isNaN(dteValue) || dteValue < 0) {
+      Alert.alert('Invalid Input', 'Please enter a valid ticker, strike, premium, and days to expiration.');
       return;
     }
 
@@ -205,6 +209,7 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
         phase: 'csp',
         initialStrike: s,
         initialPutPremium: p,
+        putDte: dteValue,
         shares: sh,
         coveredCallsSold: [],
       };
@@ -360,37 +365,6 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
     );
   };
 
-  // Helper calculations with zero-division protection
-  const calculateWheelSummary = (pos: WheelPosition) => {
-    const shares = Math.max(1, pos.shares || 100);
-    const putTotalPrem = (pos.initialPutPremium || 0) * shares;
-    const ccTotalPrem = (pos.coveredCallsSold || []).reduce((sum, c) => sum + (c.premium || 0) * shares, 0);
-    const totalIncome = putTotalPrem + ccTotalPrem;
-
-    const initialCostBasisPerShare = Math.max(0, (pos.initialStrike || 0) - (pos.initialPutPremium || 0));
-    const currentNetCostBasisPerShare = Math.max(0, (pos.initialStrike || 0) - totalIncome / shares);
-    const totalCapitalLocked = (pos.initialStrike || 0) * shares;
-    const overallRocPercent = totalCapitalLocked > 0 ? (totalIncome / totalCapitalLocked) * 100 : 0;
-
-    // Assigned covered call capital gain
-    const assignedCall = (pos.coveredCallsSold || []).find((c) => c.status === 'assigned');
-    const capitalGain = assignedCall ? (assignedCall.strike - pos.initialStrike) * shares : 0;
-    const totalRealizedPnl = totalIncome + capitalGain;
-
-    return {
-      shares,
-      putTotalPrem,
-      totalIncome,
-      initialCostBasisPerShare,
-      currentNetCostBasisPerShare,
-      totalCapitalLocked,
-      overallRocPercent,
-      capitalGain,
-      totalRealizedPnl,
-      ccCount: (pos.coveredCallsSold || []).length,
-    };
-  };
-
   const activePositions = positions.filter((p) => p.phase !== 'completed');
   const completedPositions = positions.filter((p) => p.phase === 'completed');
 
@@ -401,9 +375,6 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
         <View style={styles.posHeader}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Text style={styles.posTicker}>{pos.ticker}</Text>
-            <View style={styles.sharesTag}>
-              <Text style={styles.sharesTagText}>{pos.shares} Shares</Text>
-            </View>
           </View>
 
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -417,10 +388,10 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
               ]}
             >
               <Text style={styles.phaseBadgeText}>
-                {pos.phase === 'csp' && 'Phase 1: Cash-Secured Put'}
-                {pos.phase === 'assigned_shares' && 'Phase 2: Assigned Shares'}
-                {pos.phase === 'covered_call' && `Phase 3: Selling Covered Calls (${summary.ccCount})`}
-                {pos.phase === 'completed' && `🏆 Wheel Complete (+${summary.overallRocPercent.toFixed(1)}% Return)`}
+                {pos.phase === 'csp' && 'Selling a put'}
+                {pos.phase === 'assigned_shares' && 'Holding shares'}
+                {pos.phase === 'covered_call' && `Selling calls (${summary.ccCount})`}
+                {pos.phase === 'completed' && 'Complete'}
               </Text>
             </View>
 
@@ -430,32 +401,25 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
           </View>
         </View>
 
-        {/* 4-Column Key Ledger Stats */}
         <View style={styles.ledgerGrid}>
           <View style={styles.ledgerCell}>
-            <Text style={styles.cellLabel}>Strike / Collateral</Text>
-            <Text style={styles.cellValuePrimary}>${pos.initialStrike.toFixed(2)}</Text>
-            <Text style={styles.cellSub}>${summary.totalCapitalLocked.toLocaleString()}</Text>
-          </View>
-
-          <View style={styles.ledgerCell}>
-            <Text style={styles.cellLabel}>Put Premium</Text>
-            <Text style={styles.cellValueSuccess}>+${pos.initialPutPremium.toFixed(2)}</Text>
-            <Text style={styles.cellSub}>+${summary.putTotalPrem.toFixed(0)} Total</Text>
-          </View>
-
-          <View style={styles.ledgerCell}>
-            <Text style={styles.cellLabel}>Net Cost Basis</Text>
+            <Text style={styles.cellLabel}>Net cost / share</Text>
             <Text style={styles.cellValueSuccess}>${summary.currentNetCostBasisPerShare.toFixed(2)}</Text>
-            <Text style={styles.cellSub}>Initial: ${summary.initialCostBasisPerShare.toFixed(2)}</Text>
           </View>
 
           <View style={styles.ledgerCell}>
-            <Text style={styles.cellLabel}>Total Income / Return</Text>
-            <Text style={styles.cellValueSuccess}>+${summary.totalIncome.toFixed(0)}</Text>
-            <Text style={styles.cellSub}>+{summary.overallRocPercent.toFixed(1)}% Return</Text>
+            <Text style={styles.cellLabel}>Premium collected</Text>
+            <Text style={styles.cellValueSuccess}>+${summary.totalIncome.toFixed(2)}</Text>
+          </View>
+
+          <View style={styles.ledgerCell}>
+            <Text style={styles.cellLabel}>Shares</Text>
+            <Text style={styles.cellValuePrimary}>{pos.shares}</Text>
           </View>
         </View>
+        {typeof pos.putDte === 'number' && (
+          <Text style={styles.putDteLine}>{pos.putDte} days to expiration on the put</Text>
+        )}
 
         {/* Completed Lifecycle Summary Banner */}
         {pos.phase === 'completed' && (
@@ -478,7 +442,7 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
               <View key={cc.id || i} style={styles.ccItemCard}>
                 <View style={styles.ccRow}>
                   <Text style={styles.ccText}>• Sold ${cc.strike} Call ({cc.dte} Days Left)</Text>
-                  <Text style={styles.ccPrem}>+${cc.premium.toFixed(2)}/sh (+${(cc.premium * pos.shares).toFixed(0)})</Text>
+                  <Text style={styles.ccPrem}>+${cc.premium.toFixed(2)}/sh (+${(cc.premium * pos.shares).toFixed(2)})</Text>
                 </View>
 
                 <View style={styles.ccStatusRow}>
@@ -495,7 +459,7 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
                         style={styles.ccAssignBtn}
                         onPress={() => handleUpdateCCStatus(pos.id, cc.id, 'assigned')}
                       >
-                        <Text style={styles.ccAssignText}>Sold @ Strike (Called Away)</Text>
+                        <Text style={styles.ccAssignText}>Called away</Text>
                       </TouchableOpacity>
                     </View>
                   ) : cc.status === 'expired' ? (
@@ -521,7 +485,7 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
               onPress={() => handleTransitionToAssigned(pos)}
             >
               <CheckCircle2 size={15} color="#F59E0B" style={{ marginRight: 6 }} />
-              <Text style={styles.transitionBtnText}>Mark Assigned → Enter Phase 2</Text>
+              <Text style={styles.transitionBtnText}>Assigned</Text>
             </TouchableOpacity>
           )}
 
@@ -533,7 +497,7 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
                 activeOpacity={0.8}
               >
                 <Plus size={15} color="#3B82F6" style={{ marginRight: 6 }} />
-                <Text style={styles.addCcBtnText}>+ Sell Covered Call</Text>
+                <Text style={styles.addCcBtnText}>Add covered call</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -706,6 +670,9 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
                 <TextInput style={styles.textInput} value={newPutPremium} onChangeText={setNewPutPremium} keyboardType="numeric" />
               </View>
             </View>
+
+            <Text style={styles.inputLabel}>Days to Expiration</Text>
+            <TextInput style={styles.textInput} value={newPutDte} onChangeText={setNewPutDte} keyboardType="number-pad" />
 
             <Text style={styles.inputLabel}>Number of Shares</Text>
             <TextInput style={styles.textInput} value={newShares} onChangeText={setNewShares} keyboardType="number-pad" />
@@ -934,6 +901,12 @@ const styles = StyleSheet.create({
   ledgerCell: {
     flex: 1,
     alignItems: 'center',
+  },
+  putDteLine: {
+    color: '#94A3B8',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 8,
   },
   cellLabel: {
     fontSize: 9.5,

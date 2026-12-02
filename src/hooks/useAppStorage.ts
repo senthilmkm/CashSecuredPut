@@ -183,7 +183,11 @@ export function useAppStorage() {
     const targetTrade = trades.find((t: CSPTrade) => t.id === tradeId);
     if (!targetTrade) return;
 
-    const updatedTarget: CSPTrade = { ...targetTrade, status };
+    const updatedTarget: CSPTrade = {
+      ...targetTrade,
+      status,
+      closedAt: new Date().toISOString(),
+    };
     const updatedTrades = trades.filter((t: CSPTrade) => t.id !== tradeId);
     const updatedHistory = [updatedTarget, ...history];
 
@@ -229,6 +233,7 @@ export function useAppStorage() {
     const archivedOriginal: CSPTrade = {
       ...originalTrade,
       status: 'closed_early',
+      closedAt: new Date().toISOString(),
       cumulativePremium: leg1RealizedPremium,
       notes: `${originalTrade.notes ? originalTrade.notes + ' • ' : ''}Rolled to ${rollDetails.newStrike} Strike (Closed @ $${rollDetails.closeDebitPerShare.toFixed(2)})`,
     };

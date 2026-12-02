@@ -28,7 +28,6 @@ import {
   Share2,
   Copy,
   X,
-  ArrowRight,
   RotateCcw,
   LayoutGrid,
   List,
@@ -40,6 +39,7 @@ import { FREE_TIER_COPY } from '../services/freeTierQuota';
 import { exportPortfolioPDF, exportPortfolioCSV, calculateDaysRemaining } from '../services/exportService';
 import { getMarketQuote } from '../services/publicApi';
 import { checkEarningsRisk } from '../services/earningsService';
+import { formatClosedWinRate } from '../services/cspDisplay';
 import MonthlyIncomeChart from '../components/MonthlyIncomeChart';
 import { groupTradesByMonth, calculateGoalPacing } from '../services/incomeAnalytics';
 
@@ -281,37 +281,17 @@ export default function ActiveTrades({
         <>
           <View style={styles.overviewGrid}>
             <View style={styles.overviewCard}>
-              <Text style={styles.overviewLabel}>Locked Collateral</Text>
+              <Text style={styles.overviewLabel}>Cash set aside</Text>
               <Text style={styles.overviewValPrimary}>${totalCollateral.toLocaleString()}</Text>
-              <Text style={styles.overviewSub}>{trades.length} Active Position{trades.length !== 1 ? 's' : ''}</Text>
+              <Text style={styles.overviewSub}>On open puts</Text>
             </View>
 
             <View style={styles.overviewCard}>
-              <Text style={styles.overviewLabel}>Active Net Premium</Text>
+              <Text style={styles.overviewLabel}>Premium collected</Text>
               <Text style={styles.overviewValSuccess}>+${totalPremium.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
-              <Text style={styles.overviewSub}>
-                Avg Return: {totalCollateral > 0 ? ((totalPremium / totalCollateral) * 100).toFixed(2) : '0.00'}%
-              </Text>
+              <Text style={styles.overviewSub}>On open puts</Text>
             </View>
           </View>
-
-          {/* Quick Paycheck Teaser Banner */}
-          <TouchableOpacity
-            style={styles.incomeQuickBanner}
-            onPress={() => setViewMode('analytics')}
-            activeOpacity={0.85}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <TrendingUp size={14} color="#10B981" style={{ marginRight: 8 }} />
-              <Text style={styles.incomeQuickBannerText}>
-                Lifetime Options Paycheck: +${totalLifetimeRealized.toFixed(2)}
-              </Text>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={styles.incomeQuickBannerLink}>View Goals</Text>
-              <ArrowRight size={12} color="#10B981" style={{ marginLeft: 3 }} />
-            </View>
-          </TouchableOpacity>
         </>
       ) : viewMode === 'history' ? (
         <View style={styles.overviewGrid}>
@@ -330,6 +310,29 @@ export default function ActiveTrades({
           </View>
         </View>
       ) : null}
+
+      {viewMode === 'history' && (
+        <>
+          <View style={styles.analyticsStatsGrid}>
+            <View style={styles.analyticsStatCard}>
+              <Text style={styles.analyticsStatLabel}>Expired worthless</Text>
+              <Text style={styles.analyticsStatValPrimary}>
+                {formatClosedWinRate(
+                  countedHistory.length,
+                  countedHistory.filter(h => h.status === 'expired_worthless').length
+                )}
+              </Text>
+              <Text style={styles.analyticsStatSub}>Of closed trades</Text>
+            </View>
+          </View>
+          <View style={styles.tipCard}>
+            <Text style={styles.tipTitle}>A typical put</Text>
+            <Text style={styles.tipDesc}>
+              30–45 days to expiration, and a strike about 0.20–0.30 delta below the stock.
+            </Text>
+          </View>
+        </>
+      )}
 
       {/* Portfolio Quick Tools Bar */}
       <View style={styles.exportBar}>
@@ -377,37 +380,6 @@ export default function ActiveTrades({
             onUpdateGoal={handleUpdateGoal}
           />
 
-          {/* Analytics Key Metrics Grid */}
-          <View style={styles.analyticsStatsGrid}>
-            <View style={styles.analyticsStatCard}>
-              <Text style={styles.analyticsStatLabel}>Lifetime Realized</Text>
-              <Text style={styles.analyticsStatValGreen}>+${totalLifetimeRealized.toFixed(2)}</Text>
-              <Text style={styles.analyticsStatSub}>{countedHistory.length} Closed Trades</Text>
-            </View>
-
-            <View style={styles.analyticsStatCard}>
-              <Text style={styles.analyticsStatLabel}>Win Rate (% Expired)</Text>
-              <Text style={styles.analyticsStatValPrimary}>
-                {countedHistory.length > 0
-                  ? `${Math.round((countedHistory.filter(h => h.status === 'expired_worthless').length / countedHistory.length) * 100)}%`
-                  : '100%'}
-              </Text>
-              <Text style={styles.analyticsStatSub}>
-                {countedHistory.filter(h => h.status === 'expired_worthless').length} Expired Worthless
-              </Text>
-            </View>
-          </View>
-
-          {/* Strategic Income Advice Card */}
-          <View style={styles.tipCard}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-              <Crown size={15} color="#F59E0B" style={{ marginRight: 6 }} />
-              <Text style={styles.tipTitle}>Wheel Income Rule #1</Text>
-            </View>
-            <Text style={styles.tipDesc}>
-              Consistent options sellers target 30–45 DTE puts at 0.20–0.30 Delta. This maximizes theta time decay while keeping collateral safety buffer over 80%.
-            </Text>
-          </View>
         </View>
       ) : viewMode === 'history' ? (
         <>
@@ -437,7 +409,7 @@ export default function ActiveTrades({
                   hTrade.status === 'expired_worthless'
                     ? 'Expired Worthless (100% Win)'
                     : hTrade.status === 'assigned'
-                    ? 'Assigned (Exported)'
+                    ? 'Assigned'
                     : 'Closed Early';
 
                 const statusStyle =
@@ -591,7 +563,6 @@ export default function ActiveTrades({
               const basisCredit = trade.cumulativeCostBasisCredit || trade.cumulativePremium || trade.premium;
               const effectiveCost = Math.max(0, trade.strikePrice - basisCredit).toFixed(2);
               const netIncome = (trade.premium * 100 * trade.contracts - trade.commissions).toFixed(2);
-              const collateral = trade.strikePrice * 100 * trade.contracts;
               const dteLeft = calculateDaysRemaining(trade.expirationDate, trade.dte);
               const eRisk = checkEarningsRisk(trade.ticker, trade.expirationDate || trade.dte);
 
@@ -603,7 +574,7 @@ export default function ActiveTrades({
                         <Text style={styles.compactTicker}>{trade.ticker}</Text>
                         <View style={[styles.statusTag, isITM ? styles.tagITM : styles.tagOTM, { marginLeft: 6 }]}>
                           <Text style={[styles.tagText, isITM ? styles.tagTextITM : styles.tagTextOTM, { fontSize: 10 }]}>
-                            {isITM ? 'ITM' : 'OTM'}
+                            {isITM ? 'In the money' : 'Out of the money'}
                           </Text>
                         </View>
                         {eRisk.hasEarningsRisk && (
@@ -620,7 +591,7 @@ export default function ActiveTrades({
 
                     <View style={{ flex: 0.9, alignItems: 'flex-end', marginRight: 10 }}>
                       <Text style={styles.compactIncome}>+${netIncome}</Text>
-                      <Text style={styles.compactSub}>Basis: ${effectiveCost}</Text>
+                      <Text style={styles.compactSub}>Breakeven ${effectiveCost}</Text>
                     </View>
 
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -650,7 +621,7 @@ export default function ActiveTrades({
                   <Text style={styles.tickerText}>{trade.ticker}</Text>
                   <View style={[styles.statusTag, isITM ? styles.tagITM : styles.tagOTM]}>
                     <Text style={[styles.tagText, isITM ? styles.tagTextITM : styles.tagTextOTM]}>
-                      {isITM ? 'ITM Risk' : 'OTM Profitable'}
+                      {isITM ? 'In the money' : 'Out of the money'}
                     </Text>
                   </View>
                   {eRisk.hasEarningsRisk && (
@@ -668,28 +639,23 @@ export default function ActiveTrades({
 
               <View style={styles.tradeGrid}>
                 <View style={styles.tradeCol}>
-                  <Text style={styles.tradeLabel}>Strike / Live Stock</Text>
+                  <Text style={styles.tradeLabel}>Strike / stock</Text>
                   <Text style={styles.tradeVal}>${trade.strikePrice.toFixed(2)} / ${currentStockPrice.toFixed(2)}</Text>
                   <Text style={[styles.tradeCushionSub, { color: isITM ? '#EF4444' : '#10B981' }]}>
                     {isITM
-                      ? `-$${Math.abs(currentStockPrice - trade.strikePrice).toFixed(2)} ITM`
-                      : `+${cushionPercent.toFixed(1)}% cushion`}
+                      ? 'Strike is above the stock'
+                      : `${cushionPercent.toFixed(1)}% below the stock`}
                   </Text>
                 </View>
 
                 <View style={styles.tradeCol}>
-                  <Text style={styles.tradeLabel}>Net Income</Text>
+                  <Text style={styles.tradeLabel}>Cash collected</Text>
                   <Text style={styles.tradeValSuccess}>+${netIncome}</Text>
                 </View>
 
                 <View style={styles.tradeCol}>
-                  <Text style={styles.tradeLabel}>Effective Cost</Text>
+                  <Text style={styles.tradeLabel}>Breakeven</Text>
                   <Text style={styles.tradeVal}>${effectiveCost}/sh</Text>
-                </View>
-
-                <View style={styles.tradeCol}>
-                  <Text style={styles.tradeLabel}>Collateral</Text>
-                  <Text style={styles.tradeValPrimary}>${collateral.toLocaleString()}</Text>
                 </View>
               </View>
 
@@ -716,7 +682,7 @@ export default function ActiveTrades({
                   onPress={() => handleMarkAssigned(trade)}
                 >
                   <ExternalLink color="#F59E0B" size={14} style={{ marginRight: 4 }} />
-                  <Text style={styles.btnWarningText}>Assigned & Export</Text>
+                  <Text style={styles.btnWarningText}>Mark assigned</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity style={styles.iconActionBtn} onPress={() => onRollTrade(trade)}>
