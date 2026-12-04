@@ -178,7 +178,7 @@ export default function Subscription({ onClose, onSuccess }: SubscriptionProps) 
               <Shield color="#8B5CF6" size={20} />
             </View>
             <View style={styles.featureTextCol}>
-              <Text style={styles.featureTitle}>Automated Expiration Push Alerts</Text>
+              <Text style={styles.featureTitle}>Expiration alerts</Text>
               <Text style={styles.featureDesc}>Get a reminder before a put expires.</Text>
             </View>
           </View>
@@ -188,7 +188,7 @@ export default function Subscription({ onClose, onSuccess }: SubscriptionProps) 
               <FileText color="#06B6D4" size={20} />
             </View>
             <View style={styles.featureTextCol}>
-              <Text style={styles.featureTitle}>Full Lifetime History & PDF/CSV Export</Text>
+              <Text style={styles.featureTitle}>Full history and export</Text>
               <Text style={styles.featureDesc}>See every closed trade and export a PDF or CSV.</Text>
             </View>
           </View>

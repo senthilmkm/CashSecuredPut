@@ -11,7 +11,6 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FREE_TIER_COPY } from '../services/freeTierQuota';
-import { LinearGradient } from 'expo-linear-gradient';
 import {
   RotateCcw,
   Plus,
@@ -643,10 +642,10 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
         {/* Free Tier Wheel Capacity Banner */}
         {wheelUsed && activePositions.length > 0 && (
           <TouchableOpacity style={styles.paywallBanner} onPress={onOpenPaywall} activeOpacity={0.85}>
-            <LinearGradient colors={['#7C3AED', '#4C1D95']} style={styles.bannerGradient}>
-              <Crown color="#F59E0B" size={18} style={{ marginRight: 10 }} />
+            <View style={styles.bannerGradient}>
+              <Crown color="#F59E0B" size={16} style={{ marginRight: 8 }} />
               <Text style={[styles.bannerSub, { flex: 1 }]}>Your free wheel is used. A 7-day trial saves more.</Text>
-            </LinearGradient>
+            </View>
           </TouchableOpacity>
         )}
 
@@ -1235,14 +1234,18 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
   },
   paywallBanner: {
-    borderRadius: 14,
+    borderRadius: 12,
     overflow: 'hidden',
     marginBottom: 16,
+    backgroundColor: '#161E2E',
+    borderWidth: 1,
+    borderColor: '#334155',
   },
   bannerGradient: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   bannerTitle: {
     color: '#FFF',
@@ -1250,8 +1253,9 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   bannerSub: {
-    color: '#DDD6FE',
-    fontSize: 11,
+    color: '#E2E8F0',
+    fontSize: 13,
+    lineHeight: 18,
   },
   archiveContainer: {
     marginTop: 18,

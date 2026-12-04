@@ -267,7 +267,7 @@ export default function App() {
       {/* Top App Header with Trial Status */}
       <View style={styles.topHeader}>
         <View style={styles.headerTitleRow}>
-          <Text style={styles.headerTitle}>CashSecured Put & Wheel</Text>
+          <Text style={styles.headerTitle}>CashSecured Put</Text>
 
           <TouchableOpacity onPress={handleBadgePress} activeOpacity={0.8} disabled={loading}>
             <View

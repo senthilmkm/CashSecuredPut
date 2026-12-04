@@ -659,7 +659,7 @@ export default function Calculator({
           <View style={styles.zeroDteBanner}>
             <Sparkles size={13} color="#F59E0B" style={{ marginRight: 6 }} />
             <Text style={styles.zeroDteBannerText}>
-              ⚡ 0 DTE: Evaluated as same-day expiration trade.
+              Same-day expiration. This put expires today.
             </Text>
           </View>
         )}
