@@ -352,8 +352,8 @@ export default function RollSimulator({
       onOpenPaywall();
     } else if (res.success) {
       Alert.alert(
-        'Roll Executed!',
-        `Your ${initialData.ticker || ''} CSP position was successfully rolled down and out to $${parsedNewStrike.toFixed(2)} Strike.`,
+        'Roll saved',
+        `${initialData.ticker || 'This'} put is now the $${parsedNewStrike.toFixed(2)} strike. Place the order with your broker.`,
         [
           {
             text: 'View in Portfolio',
@@ -441,7 +441,7 @@ export default function RollSimulator({
       {!isPremium && (
         <TouchableOpacity style={styles.proRibbon} onPress={onOpenPaywall} activeOpacity={0.85}>
           <Crown color="#F59E0B" size={14} style={{ marginRight: 6 }} />
-          <Text style={styles.proRibbonText}>Pro Feature: Unlock Full Roll Simulator & Execution</Text>
+          <Text style={styles.proRibbonText}>Checking a roll is free. Saving it is part of the 7-day Pro trial.</Text>
         </TouchableOpacity>
       )}
 
@@ -761,7 +761,7 @@ export default function RollSimulator({
           {initialData?.id ? (
             <TouchableOpacity style={styles.applyBtn} onPress={handleApplyRoll} activeOpacity={0.85}>
               <LinearGradient colors={['#3B82F6', '#1D4ED8']} style={styles.applyGradient}>
-                <Text style={styles.applyBtnText}>Execute Roll Transaction</Text>
+                <Text style={styles.applyBtnText}>{isPremium ? 'Save this roll' : 'Start 7-Day Free Trial'}</Text>
               </LinearGradient>
             </TouchableOpacity>
           ) : (

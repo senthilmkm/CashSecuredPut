@@ -40,6 +40,9 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState<'analyzer' | 'wheel' | 'portfolio' | 'guides' | 'roll' | 'settings'>('analyzer');
   const wheelTransitionLock = useRef(false);
   const [showPaywall, setShowPaywall] = useState<boolean>(false);
+  const paywallSucceededRef = useRef(false);
+  const cancelTrialSaveRef = useRef<(() => void) | null>(null);
+  const cancelTrialWheelRef = useRef<(() => void) | null>(null);
   const [showReplayTour, setShowReplayTour] = useState<boolean>(false);
   const [activeRollData, setActiveRollData] = useState<any>(null);
 
@@ -234,25 +237,27 @@ export default function App() {
   };
 
   const handleBadgePress = () => {
-    if (isPremium) {
-      Alert.alert(
-        'Pro Access Active 👑',
-        'You have full access to CashSecuredProfit Pro. Unlimited portfolio tracking, automated expiration alerts, live option chains, Roll Simulator, and the Wheel Suite are active on your device.',
-        [
-          {
-            text: 'Manage in Apple ID',
-            onPress: () => {
-              Linking.openURL('https://apps.apple.com/account/subscriptions').catch(() => {
-                Alert.alert('Error', 'Unable to open Apple ID subscription settings.');
-              });
-            },
-          },
-          { text: 'Done', style: 'cancel' },
-        ]
-      );
-    } else {
+    if (!isPremium) {
+      paywallSucceededRef.current = false;
       setShowPaywall(true);
+      return;
     }
+
+    const trialLine = isTrialActive
+      ? `Your 7-day Pro trial is active${trialDaysRemaining > 0 ? ` · ${trialDaysRemaining} day${trialDaysRemaining === 1 ? '' : 's'} left` : ''}. Live strikes, alerts, rolls, and unlimited saves are on. It becomes a paid subscription unless you cancel in Apple ID.`
+      : 'Pro is active. Unlimited saves, live strikes, expiration alerts, rolls, and export are on.';
+
+    Alert.alert(isTrialActive ? 'Trial active' : 'Pro active', trialLine, [
+      {
+        text: 'Manage in Apple ID',
+        onPress: () => {
+          Linking.openURL('https://apps.apple.com/account/subscriptions').catch(() => {
+            Alert.alert('Error', 'Unable to open Apple ID subscription settings.');
+          });
+        },
+      },
+      { text: 'Done', style: 'cancel' },
+    ]);
   };
 
   return (
@@ -264,23 +269,30 @@ export default function App() {
         <View style={styles.headerTitleRow}>
           <Text style={styles.headerTitle}>CashSecured Put & Wheel</Text>
 
-          <TouchableOpacity onPress={handleBadgePress} activeOpacity={0.8}>
-            {isPremium ? (
-              <View style={[styles.tierBadge, styles.badgePro]}>
-                <Crown color="#FFF" size={12} style={{ marginRight: 4 }} />
-                <Text style={styles.tierBadgeText}>PRO</Text>
-              </View>
-            ) : isTrialActive ? (
-              <View style={[styles.tierBadge, styles.badgeTrial]}>
+          <TouchableOpacity onPress={handleBadgePress} activeOpacity={0.8} disabled={loading}>
+            <View
+              style={[
+                styles.tierBadge,
+                isPremium && isTrialActive ? styles.badgeTrial : isPremium ? styles.badgePro : styles.badgeFree,
+              ]}
+            >
+              {isPremium && isTrialActive ? (
                 <Sparkles color="#FFF" size={12} style={{ marginRight: 4 }} />
-                <Text style={styles.tierBadgeText}>TRIAL: {trialDaysRemaining} DAYS FREE</Text>
-              </View>
-            ) : (
-              <View style={[styles.tierBadge, styles.badgeFree]}>
-                <Crown color="#94A3B8" size={12} style={{ marginRight: 4 }} />
-                <Text style={styles.tierBadgeText}>UPGRADE TO PRO</Text>
-              </View>
-            )}
+              ) : (
+                <Crown color={isPremium ? '#FFF' : '#94A3B8'} size={12} style={{ marginRight: 4 }} />
+              )}
+              <Text style={styles.tierBadgeText}>
+                {loading
+                  ? ' '
+                  : isPremium && isTrialActive
+                    ? trialDaysRemaining > 0
+                      ? `TRIAL · ${trialDaysRemaining}d`
+                      : 'TRIAL'
+                    : isPremium
+                      ? 'PRO'
+                      : 'FREE'}
+              </Text>
+            </View>
           </TouchableOpacity>
         </View>
       </View>
@@ -291,17 +303,29 @@ export default function App() {
           <Calculator
             onSaveTrade={addTrade}
             onOpenRollSim={handleOpenRollWithData}
-            onOpenPaywall={() => setShowPaywall(true)}
+            onOpenPaywall={() => {
+              paywallSucceededRef.current = false;
+              setShowPaywall(true);
+            }}
             isPremium={hasProAccess}
-            showFreeTierNote={!loading && !hasProAccess}
+            tradeSlotUsed={quotaReady && !loading && !hasProAccess && tradeUsed}
+            registerCancelTrialSave={(cancel) => {
+              cancelTrialSaveRef.current = cancel;
+            }}
             savedTradesCount={trades.length}
           />
         )}
 
         {currentTab === 'wheel' && (
           <WheelHub
-            onOpenPaywall={() => setShowPaywall(true)}
+            onOpenPaywall={() => {
+              paywallSucceededRef.current = false;
+              setShowPaywall(true);
+            }}
             isPremium={hasProAccess}
+            registerCancelTrialWheel={(cancel) => {
+              cancelTrialWheelRef.current = cancel;
+            }}
             wheelUsed={quotaReady && !loading && !hasProAccess && wheelUsed}
             claimWheelSlot={claimWheelSlot}
             existingSyncReady={!loading}
@@ -353,6 +377,8 @@ export default function App() {
         {currentTab === 'settings' && (
           <Settings
             isPremium={isPremium}
+            isTrialActive={isTrialActive}
+            trialDaysRemaining={trialDaysRemaining}
             retentionDays={retentionDays}
             expirationAlertThreshold={expirationAlertThreshold}
             trades={trades}
@@ -382,14 +408,14 @@ export default function App() {
           onPress={() => setCurrentTab('portfolio')}
         >
           <View>
-            <Briefcase color={currentTab === 'portfolio' ? '#10B981' : '#64748B'} size={20} />
+            <Briefcase color={currentTab === 'portfolio' || currentTab === 'roll' ? '#10B981' : '#64748B'} size={20} />
             {trades.length > 0 && (
               <View style={styles.tabBadge}>
                 <Text style={styles.tabBadgeText}>{trades.length}</Text>
               </View>
             )}
           </View>
-          <Text style={[styles.tabLabel, currentTab === 'portfolio' && styles.tabLabelActive]}>Portfolio</Text>
+          <Text style={[styles.tabLabel, (currentTab === 'portfolio' || currentTab === 'roll') && styles.tabLabelActive]}>Portfolio</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -438,6 +464,7 @@ export default function App() {
               completeOnboarding();
             }
             setShowReplayTour(false);
+            paywallSucceededRef.current = false;
             setShowPaywall(true);
           }}
         />
@@ -446,8 +473,15 @@ export default function App() {
       {/* RevenueCat Paywall Modal */}
       <Modal visible={showPaywall} animationType="slide" presentationStyle="pageSheet">
         <Subscription
-          onClose={() => setShowPaywall(false)}
+          onClose={() => {
+            setShowPaywall(false);
+            if (!paywallSucceededRef.current) {
+              cancelTrialSaveRef.current?.();
+              cancelTrialWheelRef.current?.();
+            }
+          }}
           onSuccess={() => {
+            paywallSucceededRef.current = true;
             refreshPremiumStatus();
             setShowPaywall(false);
           }}
@@ -484,6 +518,8 @@ const styles = StyleSheet.create({
   tierBadge: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 72,
     paddingHorizontal: 8,
     paddingVertical: 3.5,
     borderRadius: 8,

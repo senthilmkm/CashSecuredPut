@@ -62,7 +62,6 @@ export default function ActiveTrades({
   onUpdateStatus,
   onRemoveTrade,
   onRollTrade,
-  onOpenRollSim,
   onTransitionToWheel,
   onOpenPaywall,
   isPremium,
@@ -296,45 +295,25 @@ export default function ActiveTrades({
       ) : viewMode === 'history' ? (
         <View style={styles.overviewGrid}>
           <View style={styles.overviewCard}>
-            <Text style={styles.overviewLabel}>Lifetime Realized Income</Text>
+            <Text style={styles.overviewLabel}>Premium collected</Text>
             <Text style={styles.overviewValSuccess}>+${totalLifetimeRealized.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
-            <Text style={styles.overviewSub}>From {countedHistory.length} Completed Trades</Text>
+            <Text style={styles.overviewSub}>Closed puts</Text>
           </View>
 
           <View style={styles.overviewCard}>
-            <Text style={styles.overviewLabel}>Completed Positions</Text>
-            <Text style={styles.overviewValPrimary}>{countedHistory.length}</Text>
-            <Text style={styles.overviewSub}>
-              {countedHistory.filter(h => h.status === 'expired_worthless').length} Expired Worthless
+            <Text style={styles.overviewLabel}>Expired worthless</Text>
+            <Text style={styles.overviewValPrimary}>
+              {formatClosedWinRate(
+                countedHistory.length,
+                countedHistory.filter(h => h.status === 'expired_worthless').length
+              )}
             </Text>
+            <Text style={styles.overviewSub}>Of closed trades</Text>
           </View>
         </View>
       ) : null}
 
-      {viewMode === 'history' && (
-        <>
-          <View style={styles.analyticsStatsGrid}>
-            <View style={styles.analyticsStatCard}>
-              <Text style={styles.analyticsStatLabel}>Expired worthless</Text>
-              <Text style={styles.analyticsStatValPrimary}>
-                {formatClosedWinRate(
-                  countedHistory.length,
-                  countedHistory.filter(h => h.status === 'expired_worthless').length
-                )}
-              </Text>
-              <Text style={styles.analyticsStatSub}>Of closed trades</Text>
-            </View>
-          </View>
-          <View style={styles.tipCard}>
-            <Text style={styles.tipTitle}>A typical put</Text>
-            <Text style={styles.tipDesc}>
-              30–45 days to expiration, and a strike about 0.20–0.30 delta below the stock.
-            </Text>
-          </View>
-        </>
-      )}
-
-      {/* Portfolio Quick Tools Bar */}
+      {viewMode !== 'analytics' && (
       <View style={styles.exportBar}>
         <TouchableOpacity style={styles.exportPdfBtn} onPress={handleExportPrompt} activeOpacity={0.85}>
           {isPremium ? (
@@ -343,28 +322,19 @@ export default function ActiveTrades({
             <Crown size={13} color="#F59E0B" style={{ marginRight: 5 }} />
           )}
           <Text style={styles.exportPdfBtnText}>
-            {isPremium ? 'Export Report' : 'Export (PRO)'}
+            {isPremium ? 'Export' : 'Export is Pro'}
           </Text>
         </TouchableOpacity>
-
-        {onOpenRollSim && (
-          <TouchableOpacity style={styles.quickRollBtn} onPress={onOpenRollSim} activeOpacity={0.85}>
-            <RefreshCw size={13} color="#10B981" style={{ marginRight: 5 }} />
-            <Text style={styles.quickRollBtnText}>Roll Simulator</Text>
-          </TouchableOpacity>
-        )}
       </View>
+      )}
 
 
       {/* Free Tier Limit Warning Banner */}
-      {tradeSlotUsed && viewMode === 'active' && (
+      {tradeSlotUsed && viewMode === 'active' && trades.length > 0 && (
         <TouchableOpacity style={styles.paywallBanner} onPress={onOpenPaywall} activeOpacity={0.85}>
           <LinearGradient colors={['#7C3AED', '#4C1D95']} style={styles.bannerGradient}>
-            <Crown color="#F59E0B" size={24} style={{ marginRight: 12 }} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.bannerTitle}>{FREE_TIER_COPY.tradeTitle}</Text>
-              <Text style={styles.bannerSub}>{FREE_TIER_COPY.tradeBody}</Text>
-            </View>
+            <Crown color="#F59E0B" size={18} style={{ marginRight: 10 }} />
+            <Text style={[styles.bannerSub, { flex: 1 }]}>Your free trade is used. A 7-day trial saves more.</Text>
           </LinearGradient>
         </TouchableOpacity>
       )}
@@ -383,20 +353,13 @@ export default function ActiveTrades({
         </View>
       ) : viewMode === 'history' ? (
         <>
-          <MonthlyIncomeChart
-            history={countedHistory}
-            isPremium={isPremium}
-            onOpenPaywall={onOpenPaywall}
-            annualGoal={annualGoal}
-            onUpdateGoal={handleUpdateGoal}
-          />
-
           {countedHistory.length === 0 ? (
             <View style={styles.emptyCard}>
               <Clock color="#475569" size={48} style={{ marginBottom: 12 }} />
-              <Text style={styles.emptyTitle}>No Trade History Yet</Text>
+              <Text style={styles.emptyTitle}>No closed puts</Text>
               <Text style={styles.emptySub}>
-                Positions marked as expired, assigned, or closed early will appear here automatically.
+                Expired, assigned, and closed puts show up here.
+                {!isPremium ? ' Free shows the 3 most recent.' : ''}
               </Text>
             </View>
           ) : (
@@ -407,10 +370,10 @@ export default function ActiveTrades({
                 const effBasis = Math.max(0, hTrade.strikePrice - (hTrade.cumulativeCostBasisCredit || hPrem)).toFixed(2);
                 const statusLabel =
                   hTrade.status === 'expired_worthless'
-                    ? 'Expired Worthless (100% Win)'
+                    ? 'Expired worthless'
                     : hTrade.status === 'assigned'
                     ? 'Assigned'
-                    : 'Closed Early';
+                    : 'Closed early';
 
                 const statusStyle =
                   hTrade.status === 'expired_worthless'
@@ -452,13 +415,8 @@ export default function ActiveTrades({
                       </View>
 
                       <View style={styles.tradeCol}>
-                        <Text style={styles.tradeLabel}>Effective Basis</Text>
+                        <Text style={styles.tradeLabel}>Breakeven</Text>
                         <Text style={styles.tradeVal}>${effBasis}</Text>
-                      </View>
-
-                      <View style={styles.tradeCol}>
-                        <Text style={styles.tradeLabel}>Collateral</Text>
-                        <Text style={styles.tradeValPrimary}>${(hTrade.strikePrice * 100 * hTrade.contracts).toLocaleString()}</Text>
                       </View>
                     </View>
                   </View>
@@ -511,14 +469,14 @@ export default function ActiveTrades({
                 style={[styles.filterChip, selectedFilter === 'itm' && styles.filterChipActive]}
                 onPress={() => setSelectedFilter('itm')}
               >
-                <Text style={[styles.filterChipText, selectedFilter === 'itm' && styles.filterTextActive]}>At Risk (ITM) ({itmCount})</Text>
+                <Text style={[styles.filterChipText, selectedFilter === 'itm' && styles.filterTextActive]}>In the money ({itmCount})</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={[styles.filterChip, selectedFilter === 'expiring' && styles.filterChipActive]}
                 onPress={() => setSelectedFilter('expiring')}
               >
-                <Text style={[styles.filterChipText, selectedFilter === 'expiring' && styles.filterTextActive]}>Expiring Soon (≤5d)</Text>
+                <Text style={[styles.filterChipText, selectedFilter === 'expiring' && styles.filterTextActive]}>Expiring soon</Text>
               </TouchableOpacity>
             </View>
 
@@ -543,17 +501,21 @@ export default function ActiveTrades({
 
           {/* Empty State */}
           {filteredTrades.length === 0 ? (
-            <View style={styles.emptyCard}>
+            <TouchableOpacity
+              style={styles.emptyCard}
+              activeOpacity={trades.length === 0 && tradeSlotUsed ? 0.85 : 1}
+              onPress={trades.length === 0 && tradeSlotUsed ? onOpenPaywall : undefined}
+            >
               <Briefcase color="#475569" size={48} style={{ marginBottom: 12 }} />
-              <Text style={styles.emptyTitle}>No Active CSP Positions</Text>
+              <Text style={styles.emptyTitle}>{trades.length === 0 ? 'No open puts' : 'Nothing in this filter'}</Text>
               <Text style={styles.emptySub}>
                 {trades.length === 0
                   ? tradeSlotUsed
-                    ? FREE_TIER_COPY.tradeEmptyUsed
-                    : 'Use the Analyzer tab to calculate and save your first Cash-Secured Put trade.'
-                  : 'No trades match the selected filter.'}
+                    ? 'Your free trade is used. Start a 7-day trial to save another.'
+                    : 'Use Analyzer to check a put, then save it.'
+                  : 'Try All to see every open put.'}
               </Text>
-            </View>
+            </TouchableOpacity>
           ) : (
             filteredTrades.map((trade) => {
               const liveQuote = liveQuotes[trade.ticker];

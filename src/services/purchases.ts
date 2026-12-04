@@ -12,8 +12,9 @@ export const PRODUCT_IDS = {
   MONTHLY: 'csp_monthly_sub',
 };
 
-import { ENTITLEMENT_ID, isCustomerEntitled } from './entitlementUtils';
-export { ENTITLEMENT_ID, isCustomerEntitled };
+import { ENTITLEMENT_ID, isCustomerEntitled, readPremiumAccess, PremiumAccess } from './entitlementUtils';
+export { ENTITLEMENT_ID, isCustomerEntitled, readPremiumAccess };
+export type { PremiumAccess };
 
 let isPurchasesConfigured = false;
 
@@ -49,23 +50,30 @@ export async function initializePurchases(): Promise<boolean> {
 /**
  * Checks if the user has active Premium entitlement.
  */
-export async function checkPremiumStatus(): Promise<boolean> {
+const NO_ACCESS: PremiumAccess = { isPremium: false, isTrial: false, trialDaysRemaining: 0 };
+
+export async function checkPremiumAccess(): Promise<PremiumAccess> {
   if (Platform.OS === 'web' || isExpoGo) {
-    return false;
+    return NO_ACCESS;
   }
 
   try {
     const configured = await initializePurchases();
     if (!configured) {
-      return false;
+      return NO_ACCESS;
     }
 
     const customerInfo = await Purchases.getCustomerInfo();
-    return isCustomerEntitled(customerInfo);
+    return readPremiumAccess(customerInfo);
   } catch (error) {
     console.error('[Purchases] Error checking customer info:', error);
-    return false;
+    return NO_ACCESS;
   }
+}
+
+export async function checkPremiumStatus(): Promise<boolean> {
+  const access = await checkPremiumAccess();
+  return access.isPremium;
 }
 
 export interface PlanDetails {

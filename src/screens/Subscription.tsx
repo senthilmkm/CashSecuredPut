@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Crown, X, Shield, RefreshCw, Zap, TrendingUp, Sparkles, FileText } from 'lucide-react-native';
-import { FREE_TIER_COPY } from '../services/freeTierQuota';
 import {
   purchasePremiumPlan,
   restorePremiumPurchases,
@@ -137,9 +136,9 @@ export default function Subscription({ onClose, onSuccess }: SubscriptionProps) 
 
           <Text style={styles.heroTitle}>Unlock CashSecuredProfit Pro</Text>
           <Text style={styles.heroSubtitle}>
-            Try 7 days free. Maximize your options yield and master The Wheel strategy. Cancel anytime.
+            Try 7 days free. Save every trade, see live put strikes, and get expiration alerts. Cancel anytime.
           </Text>
-          <Text style={styles.freeTierLine}>{FREE_TIER_COPY.summary}</Text>
+          <Text style={styles.freeStaysLine}>The put check, guides, and stock quotes stay free.</Text>
         </View>
 
         {/* Feature Highlights */}
@@ -149,8 +148,8 @@ export default function Subscription({ onClose, onSuccess }: SubscriptionProps) 
               <Zap color="#10B981" size={20} />
             </View>
             <View style={styles.featureTextCol}>
-              <Text style={styles.featureTitle}>Unlimited Portfolio Tracking</Text>
-              <Text style={styles.featureDesc}>Store and manage unlimited CSP positions. Free tier includes 1 saved trade on this device. Deleting it does not unlock another.</Text>
+              <Text style={styles.featureTitle}>Unlimited saved trades</Text>
+              <Text style={styles.featureDesc}>Save every cash-secured put and keep the full history.</Text>
             </View>
           </View>
 
@@ -159,8 +158,8 @@ export default function Subscription({ onClose, onSuccess }: SubscriptionProps) 
               <RefreshCw color="#3B82F6" size={20} />
             </View>
             <View style={styles.featureTextCol}>
-              <Text style={styles.featureTitle}>Roll Down & Out Simulator</Text>
-              <Text style={styles.featureDesc}>1-tap roll execution with live strikes, credit calculations & portfolio sync.</Text>
+              <Text style={styles.featureTitle}>Live put strikes and rolls</Text>
+              <Text style={styles.featureDesc}>See the live put chain and run a roll before you send it to your broker.</Text>
             </View>
           </View>
 
@@ -169,8 +168,8 @@ export default function Subscription({ onClose, onSuccess }: SubscriptionProps) 
               <TrendingUp color="#F59E0B" size={20} />
             </View>
             <View style={styles.featureTextCol}>
-              <Text style={styles.featureTitle}>The Wheel Strategy Suite</Text>
-              <Text style={styles.featureDesc}>Track unlimited Wheel positions and cost basis. Free tier includes 1 saved wheel on this device. Deleting it does not unlock another.</Text>
+              <Text style={styles.featureTitle}>Unlimited wheels</Text>
+              <Text style={styles.featureDesc}>Track each put, the assigned shares, and the covered calls.</Text>
             </View>
           </View>
 
@@ -180,7 +179,7 @@ export default function Subscription({ onClose, onSuccess }: SubscriptionProps) 
             </View>
             <View style={styles.featureTextCol}>
               <Text style={styles.featureTitle}>Automated Expiration Push Alerts</Text>
-              <Text style={styles.featureDesc}>Get background notifications before option expiration to lock in gains & avoid unwanted assignment.</Text>
+              <Text style={styles.featureDesc}>Get a reminder before a put expires.</Text>
             </View>
           </View>
 
@@ -190,7 +189,7 @@ export default function Subscription({ onClose, onSuccess }: SubscriptionProps) 
             </View>
             <View style={styles.featureTextCol}>
               <Text style={styles.featureTitle}>Full Lifetime History & PDF/CSV Export</Text>
-              <Text style={styles.featureDesc}>Access your complete historical trade journal and export formatted PDF & CSV reports anytime.</Text>
+              <Text style={styles.featureDesc}>See every closed trade and export a PDF or CSV.</Text>
             </View>
           </View>
         </View>
@@ -327,6 +326,13 @@ const styles = StyleSheet.create({
     color: '#F8FAFC',
     textAlign: 'center',
     marginBottom: 8,
+  },
+  freeStaysLine: {
+    color: '#94A3B8',
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginTop: 8,
   },
   heroSubtitle: {
     fontSize: 13,

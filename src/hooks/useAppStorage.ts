@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { checkPremiumStatus } from '../services/purchases';
+import { checkPremiumAccess } from '../services/purchases';
 import { useFreeTierQuota } from './useFreeTierQuota';
 import {
   CSPTrade,
@@ -30,8 +30,8 @@ export function useAppStorage() {
   const [trades, setTrades] = useState<CSPTrade[]>([]);
   const [history, setHistory] = useState<CSPTrade[]>([]);
   const [isPremium, setIsPremium] = useState<boolean>(false);
-  const [isTrialActive, setIsTrialActive] = useState<boolean>(true);
-  const [trialDaysRemaining, setTrialDaysRemaining] = useState<number>(7);
+  const [isTrialActive, setIsTrialActive] = useState<boolean>(false);
+  const [trialDaysRemaining, setTrialDaysRemaining] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [retentionDays, setRetentionDays] = useState<number>(90);
   const [expirationAlertThreshold, setExpirationAlertThreshold] = useState<number>(3);
@@ -47,7 +47,7 @@ export function useAppStorage() {
         savedHistory,
         savedRetention,
         savedAlerts,
-        premiumStatus,
+        premiumAccess,
         firstLaunch,
         savedOnboarding,
       ] = await Promise.all([
@@ -55,13 +55,14 @@ export function useAppStorage() {
         AsyncStorage.getItem(STORAGE_KEYS.HISTORY),
         AsyncStorage.getItem(STORAGE_KEYS.RETENTION_DAYS),
         AsyncStorage.getItem(STORAGE_KEYS.ALERT_THRESHOLD),
-        checkPremiumStatus(),
+        checkPremiumAccess(),
         AsyncStorage.getItem(STORAGE_KEYS.FIRST_LAUNCH_DATE),
         AsyncStorage.getItem(STORAGE_KEYS.ONBOARDING),
       ]);
 
-      setIsTrialActive(false);
-      setTrialDaysRemaining(0);
+      setIsPremium(premiumAccess.isPremium);
+      setIsTrialActive(premiumAccess.isTrial);
+      setTrialDaysRemaining(premiumAccess.trialDaysRemaining);
 
       let effectiveRetention = 90;
       if (savedRetention) {
@@ -105,8 +106,6 @@ export function useAppStorage() {
       if (!shouldShow && savedOnboarding !== 'true') {
         AsyncStorage.setItem(STORAGE_KEYS.ONBOARDING, 'true').catch(() => {});
       }
-
-      setIsPremium(premiumStatus);
     } catch (error) {
       console.error('[useAppStorage] Error loading storage:', error);
     } finally {
@@ -120,9 +119,11 @@ export function useAppStorage() {
   }, [loadStorage]);
 
   const refreshPremiumStatus = async (): Promise<boolean> => {
-    const status = await checkPremiumStatus();
-    setIsPremium(status);
-    return status;
+    const access = await checkPremiumAccess();
+    setIsPremium(access.isPremium);
+    setIsTrialActive(access.isTrial);
+    setTrialDaysRemaining(access.trialDaysRemaining);
+    return access.isPremium;
   };
 
   // Full Pro access is granted exclusively via verified Apple StoreKit / RevenueCat Premium entitlement!

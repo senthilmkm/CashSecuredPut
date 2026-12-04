@@ -22,7 +22,6 @@ import {
   Crown,
 } from 'lucide-react-native';
 import { restorePremiumPurchases } from '../services/purchases';
-import { FREE_TIER_COPY } from '../services/freeTierQuota';
 
 
 interface OnboardingProps {
@@ -49,17 +48,6 @@ export default function Onboarding({
     } else {
       onComplete();
     }
-  };
-
-  const handleContinueFree = () => {
-    Alert.alert(
-      'Continue with the free tier?',
-      FREE_TIER_COPY.summary,
-      [
-        { text: 'Continue Free', style: 'cancel', onPress: onComplete },
-        { text: 'Start 7-Day Free Trial', onPress: onOpenPaywall },
-      ]
-    );
   };
 
   const handleRestore = async () => {
@@ -92,7 +80,7 @@ export default function Onboarding({
           </View>
 
           <TouchableOpacity
-            onPress={currentSlide === 2 && !isReplay ? handleContinueFree : onComplete}
+            onPress={onComplete}
             activeOpacity={0.7}
             hitSlop={{ top: 12, bottom: 12, left: 14, right: 14 }}
             style={styles.skipButton}
@@ -113,13 +101,13 @@ export default function Onboarding({
               <View style={styles.badgeRow}>
                 <View style={[styles.pillBadge, { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
                   <Percent color="#10B981" size={13} style={{ marginRight: 5 }} />
-                  <Text style={[styles.pillText, { color: '#10B981' }]}>MATHEMATICAL PRECISION</Text>
+                  <Text style={[styles.pillText, { color: '#10B981' }]}>FREE CHECK</Text>
                 </View>
               </View>
 
-              <Text style={styles.title}>Know Your True Yield Before You Sell</Text>
+              <Text style={styles.title}>Check a Put Before You Sell It</Text>
               <Text style={styles.subtitle}>
-                Stop guessing options premiums. Calculate annualized ROC, risk-free Treasury spreads, and downside breakevens in seconds.
+                This check is free. You see cash collected, cash set aside, the annualized return, and the breakeven.
               </Text>
 
               {/* Graphic Card */}
@@ -130,7 +118,7 @@ export default function Onboarding({
                     <Text style={styles.metricSub}>30 DTE • 1 Contract</Text>
                   </View>
                   <View style={styles.scorePill}>
-                    <Text style={styles.scorePillText}>SCORE 92/100</Text>
+                    <Text style={styles.scorePillText}>92 · Solid</Text>
                   </View>
                 </View>
 
@@ -138,11 +126,11 @@ export default function Onboarding({
 
                 <View style={styles.metricGrid}>
                   <View style={styles.metricCol}>
-                    <Text style={styles.metricLabel}>Net Cash Upfront</Text>
+                    <Text style={styles.metricLabel}>Cash collected</Text>
                     <Text style={[styles.metricValue, { color: '#10B981' }]}>+$320.00</Text>
                   </View>
                   <View style={styles.metricCol}>
-                    <Text style={styles.metricLabel}>Annualized APR</Text>
+                    <Text style={styles.metricLabel}>Annualized</Text>
                     <Text style={[styles.metricValue, { color: '#38BDF8' }]}>23.4%</Text>
                   </View>
                 </View>
@@ -150,13 +138,13 @@ export default function Onboarding({
                 <View style={styles.benchmarkBox}>
                   <CheckCircle2 color="#10B981" size={14} style={{ marginRight: 6 }} />
                   <Text style={styles.benchmarkText}>
-                    +18.6% above 3-Month US Treasury Risk-Free Yield
+                    Cash set aside $17,000
                   </Text>
                 </View>
 
                 <View style={styles.cushionRow}>
                   <ShieldCheck color="#F59E0B" size={14} style={{ marginRight: 6 }} />
-                  <Text style={styles.cushionText}>Effective Cost Basis: $166.80 (7.3% safety buffer)</Text>
+                  <Text style={styles.cushionText}>Breakeven $166.80. Strike is below the stock.</Text>
                 </View>
               </View>
             </View>
@@ -172,9 +160,9 @@ export default function Onboarding({
                 </View>
               </View>
 
-              <Text style={styles.title}>Turn Assignment into Discounted Ownership</Text>
+              <Text style={styles.title}>Follow the Wheel After Assignment</Text>
               <Text style={styles.subtitle}>
-                If your Put gets assigned, don’t panic. The Wheel transitions assigned shares into Covered Calls, continuously reducing your cost basis.
+                If the put is assigned, the wheel tracks the shares and the covered calls. You can read this for free. Saving a wheel is offered when you create one.
               </Text>
 
               {/* Wheel Flow Graphic Card */}
@@ -184,8 +172,8 @@ export default function Onboarding({
                     <Text style={[styles.wheelStepNum, { color: '#10B981' }]}>1</Text>
                   </View>
                   <View style={styles.wheelStepInfo}>
-                    <Text style={styles.wheelStepTitle}>Sell Cash-Secured Puts</Text>
-                    <Text style={styles.wheelStepDesc}>Collect high cash premium while waiting to buy at a discount.</Text>
+                    <Text style={styles.wheelStepTitle}>Sell a cash-secured put</Text>
+                    <Text style={styles.wheelStepDesc}>Collect cash. The cash for the shares stays set aside.</Text>
                   </View>
                 </View>
 
@@ -196,8 +184,8 @@ export default function Onboarding({
                     <Text style={[styles.wheelStepNum, { color: '#F59E0B' }]}>2</Text>
                   </View>
                   <View style={styles.wheelStepInfo}>
-                    <Text style={styles.wheelStepTitle}>Stock Assigned at Discount</Text>
-                    <Text style={styles.wheelStepDesc}>Previous Put premiums lower your net purchase cost.</Text>
+                    <Text style={styles.wheelStepTitle}>If you are assigned</Text>
+                    <Text style={styles.wheelStepDesc}>You buy the shares at the strike. The premium lowers the breakeven.</Text>
                   </View>
                 </View>
 
@@ -208,8 +196,8 @@ export default function Onboarding({
                     <Text style={[styles.wheelStepNum, { color: '#818CF8' }]}>3</Text>
                   </View>
                   <View style={styles.wheelStepInfo}>
-                    <Text style={styles.wheelStepTitle}>Sell Covered Calls</Text>
-                    <Text style={styles.wheelStepDesc}>Generate compounding income until shares are called away for profit.</Text>
+                    <Text style={styles.wheelStepTitle}>Sell covered calls</Text>
+                    <Text style={styles.wheelStepDesc}>Collect more cash until the shares are called away.</Text>
                   </View>
                 </View>
               </View>
@@ -222,13 +210,13 @@ export default function Onboarding({
               <View style={styles.badgeRow}>
                 <View style={[styles.pillBadge, { backgroundColor: 'rgba(245, 158, 11, 0.15)' }]}>
                   <ShieldCheck color="#F59E0B" size={13} style={{ marginRight: 5 }} />
-                  <Text style={[styles.pillText, { color: '#F59E0B' }]}>CAPITAL DEFENSE</Text>
+                  <Text style={[styles.pillText, { color: '#F59E0B' }]}>7-DAY TRIAL</Text>
                 </View>
               </View>
 
-              <Text style={styles.title}>Never Miss an Expiration or Assignment</Text>
+              <Text style={styles.title}>Live Strikes, Alerts, and Rolls</Text>
               <Text style={styles.subtitle}>
-                Expiration alerts and the roll simulator are included with the 7-day Pro trial.
+                Live put strikes, expiration alerts, and the roll simulator are included with the 7-day Pro trial. The put check stays free.
               </Text>
 
               {/* Push Alert Preview Card */}
@@ -244,12 +232,12 @@ export default function Onboarding({
                   <Text style={styles.alertTime}>3d Left</Text>
                 </View>
                 <Text style={styles.alertBody}>
-                  Contract is within your notification threshold. Simulate rolling to next month to collect additional credit and buy time.
+                  This reminder is part of the 7-day Pro trial. It tells you a put is close to expiration.
                 </Text>
 
                 <View style={styles.rollSimPill}>
                   <Layers color="#10B981" size={13} style={{ marginRight: 6 }} />
-                  <Text style={styles.rollSimText}>1-Tap Roll Simulator: +$140 Net Credit</Text>
+                  <Text style={styles.rollSimText}>Then check a roll. You place the order with your broker.</Text>
                 </View>
               </View>
             </View>
@@ -297,10 +285,10 @@ export default function Onboarding({
 
               <TouchableOpacity
                 style={styles.secondaryButton}
-                onPress={handleContinueFree}
+                onPress={onComplete}
                 activeOpacity={0.7}
               >
-                <Text style={styles.secondaryButtonText}>Continue with Free Tier</Text>
+                <Text style={styles.secondaryButtonText}>Continue free</Text>
               </TouchableOpacity>
 
               <TouchableOpacity

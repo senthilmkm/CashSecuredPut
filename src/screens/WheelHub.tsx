@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -61,13 +61,15 @@ interface WheelHubProps {
   claimWheelSlot?: () => Promise<{ ok: boolean; paywall: boolean; message?: string }>;
   onExistingWheel?: (count: number) => void;
   existingSyncReady?: boolean;
+  registerCancelTrialWheel?: (cancel: () => void) => void;
 }
 
-export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, claimWheelSlot, onExistingWheel, existingSyncReady = false }: WheelHubProps) {
+export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, claimWheelSlot, onExistingWheel, existingSyncReady = false, registerCancelTrialWheel }: WheelHubProps) {
   const [positions, setPositions] = useState<WheelPosition[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [modalVisible, setModalVisible] = useState<boolean>(false);
   const [savingWheel, setSavingWheel] = useState(false);
+  const pendingTrialWheel = useRef<{ ticker: string; strike: number; premium: number; shares: number; dte: number } | null>(null);
   const [selectedPosition, setSelectedPosition] = useState<WheelPosition | null>(null);
 
   // Form states for new Wheel position
@@ -157,16 +159,67 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
     }
   };
 
-  const handleCreatePosition = async () => {
-    if (savingWheel) {
+  const createWheel = async (
+    draft: { ticker: string; strike: number; premium: number; shares: number; dte: number },
+    claimFree: boolean
+  ) => {
+    setSavingWheel(true);
+    try {
+      if (claimFree) {
+        if (!claimWheelSlot) {
+          Alert.alert('Save needs a connection', FREE_TIER_COPY.wheelOffline);
+          return;
+        }
+        const claim = await claimWheelSlot();
+        if (!claim.ok) {
+          if (claim.paywall) {
+            setModalVisible(false);
+            Alert.alert(FREE_TIER_COPY.wheelTitle, FREE_TIER_COPY.wheelBody, [
+              { text: 'Start 7-Day Free Trial', onPress: onOpenPaywall },
+              { text: 'Cancel', style: 'cancel' },
+            ]);
+          } else if (claim.message) {
+            Alert.alert('Save needs a connection', claim.message);
+          }
+          return;
+        }
+      }
+
+      const newPos: WheelPosition = {
+        id: Date.now().toString(),
+        ticker: draft.ticker,
+        phase: 'csp',
+        initialStrike: draft.strike,
+        initialPutPremium: draft.premium,
+        putDte: draft.dte,
+        shares: draft.shares,
+        coveredCallsSold: [],
+      };
+      await savePositions([newPos, ...positions]);
+      setModalVisible(false);
+      Alert.alert('Wheel Position Started!', `${draft.ticker} Cash-Secured Put logged in Wheel Suite.`);
+    } finally {
+      setSavingWheel(false);
+    }
+  };
+
+  useEffect(() => {
+    registerCancelTrialWheel?.(() => {
+      pendingTrialWheel.current = null;
+    });
+  }, [registerCancelTrialWheel]);
+
+  useEffect(() => {
+    if (!isPremium || !pendingTrialWheel.current) {
       return;
     }
-    if (!isPremium && wheelUsed) {
-      setModalVisible(false);
-      Alert.alert(FREE_TIER_COPY.wheelTitle, FREE_TIER_COPY.wheelBody, [
-        { text: 'Unlock Pro', onPress: onOpenPaywall },
-        { text: 'Cancel', style: 'cancel' },
-      ]);
+    const draft = pendingTrialWheel.current;
+    pendingTrialWheel.current = null;
+    void createWheel(draft, false);
+  }, [isPremium]);
+
+  const handleCreatePosition = async () => {
+    if (savingWheel) {
       return;
     }
 
@@ -181,46 +234,46 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
       return;
     }
 
-    setSavingWheel(true);
-    try {
-      if (!isPremium) {
-        if (!claimWheelSlot) {
-          Alert.alert('Save needs a connection', FREE_TIER_COPY.wheelOffline);
-          return;
-        }
-        const claim = await claimWheelSlot();
-        if (!claim.ok) {
-          if (claim.paywall) {
-            setModalVisible(false);
-            Alert.alert(FREE_TIER_COPY.wheelTitle, FREE_TIER_COPY.wheelBody, [
-              { text: 'Unlock Pro', onPress: onOpenPaywall },
-              { text: 'Cancel', style: 'cancel' },
-            ]);
-          } else if (claim.message) {
-            Alert.alert('Save needs a connection', claim.message);
-          }
-          return;
-        }
-      }
+    const draft = { ticker: t, strike: s, premium: p, shares: sh, dte: dteValue };
 
-      const newPos: WheelPosition = {
-        id: Date.now().toString(),
-        ticker: t,
-        phase: 'csp',
-        initialStrike: s,
-        initialPutPremium: p,
-        putDte: dteValue,
-        shares: sh,
-        coveredCallsSold: [],
-      };
-
-      const updated = [newPos, ...positions];
-      await savePositions(updated);
-      setModalVisible(false);
-      Alert.alert('Wheel Position Started!', `${t} Cash-Secured Put logged in Wheel Suite.`);
-    } finally {
-      setSavingWheel(false);
+    if (isPremium) {
+      await createWheel(draft, false);
+      return;
     }
+
+    if (wheelUsed) {
+      setModalVisible(false);
+      Alert.alert(FREE_TIER_COPY.wheelTitle, FREE_TIER_COPY.wheelBody, [
+        { text: 'Start 7-Day Free Trial', onPress: onOpenPaywall },
+        { text: 'Cancel', style: 'cancel' },
+      ]);
+      return;
+    }
+
+    Alert.alert(
+      'Start this wheel?',
+      'Start a 7-day free trial to save this wheel and keep adding more.',
+      [
+        { text: 'Not now', style: 'cancel' },
+        {
+          text: 'Save this one wheel free',
+          onPress: () => {
+            Alert.alert('One free wheel', FREE_TIER_COPY.wheelBody, [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Save this wheel', onPress: () => { void createWheel(draft, true); } },
+            ]);
+          },
+        },
+        {
+          text: 'Start 7-Day Free Trial',
+          onPress: () => {
+            pendingTrialWheel.current = draft;
+            setModalVisible(false);
+            onOpenPaywall();
+          },
+        },
+      ]
+    );
   };
 
   const handleTransitionToAssigned = async (pos: WheelPosition) => {
@@ -528,19 +581,15 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         
         {/* HERO BANNER & WHEEL SUMMARY */}
+        {activePositions.length === 0 && completedPositions.length === 0 && (
         <View style={styles.heroCard}>
           <View style={styles.heroHeader}>
             <View>
-              <Text style={styles.heroTitle}>Option Wheel Strategy Suite</Text>
-              <Text style={styles.heroSub}>CSP $\rightarrow$ Assignment $\rightarrow$ Covered Call Transition Ledger</Text>
-            </View>
-            <View style={styles.badgeWheel}>
-              <RotateCcw size={14} color="#FFF" style={{ marginRight: 4 }} />
-              <Text style={styles.badgeWheelText}>WHEEL HUB</Text>
+              <Text style={styles.heroTitle}>The Wheel</Text>
+              <Text style={styles.heroSub}>Sell a put. If you are assigned, sell covered calls.</Text>
             </View>
           </View>
 
-          {/* 3-Step Wheel Graphic Diagram */}
           <View style={styles.wheelFlowRow}>
             <View style={[styles.flowStep, styles.flowStep1]}>
               <Text style={styles.stepNum}>1</Text>
@@ -561,16 +610,17 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
             </View>
           </View>
         </View>
+        )}
 
         {/* TOP ACTIONS ROW */}
         <View style={styles.actionsRow}>
-          <Text style={styles.sectionHeader}>Active Wheel Ledgers ({activePositions.length})</Text>
+          <Text style={styles.sectionHeader}>Wheels ({activePositions.length})</Text>
           <TouchableOpacity
             style={styles.addBtn}
             onPress={() => {
               if (!isPremium && wheelUsed) {
                 Alert.alert(FREE_TIER_COPY.wheelTitle, FREE_TIER_COPY.wheelBody, [
-                  { text: 'Unlock Pro', onPress: onOpenPaywall },
+                  { text: 'Start 7-Day Free Trial', onPress: onOpenPaywall },
                   { text: 'Cancel', style: 'cancel' },
                 ]);
                 return;
@@ -591,14 +641,11 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
         </View>
 
         {/* Free Tier Wheel Capacity Banner */}
-        {wheelUsed && (
+        {wheelUsed && activePositions.length > 0 && (
           <TouchableOpacity style={styles.paywallBanner} onPress={onOpenPaywall} activeOpacity={0.85}>
             <LinearGradient colors={['#7C3AED', '#4C1D95']} style={styles.bannerGradient}>
-              <Crown color="#F59E0B" size={24} style={{ marginRight: 12 }} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.bannerTitle}>{FREE_TIER_COPY.wheelTitle}</Text>
-                <Text style={styles.bannerSub}>{FREE_TIER_COPY.wheelBody}</Text>
-              </View>
+              <Crown color="#F59E0B" size={18} style={{ marginRight: 10 }} />
+              <Text style={[styles.bannerSub, { flex: 1 }]}>Your free wheel is used. A 7-day trial saves more.</Text>
             </LinearGradient>
           </TouchableOpacity>
         )}
@@ -607,13 +654,19 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
         {activePositions.length > 0 ? (
           activePositions.map((pos) => renderPositionCard(pos))
         ) : (
-          <View style={styles.emptyCard}>
+          <TouchableOpacity
+            style={styles.emptyCard}
+            activeOpacity={wheelUsed ? 0.85 : 1}
+            onPress={wheelUsed ? onOpenPaywall : undefined}
+          >
             <RotateCcw size={36} color="#64748B" style={{ marginBottom: 10 }} />
-            <Text style={styles.emptyTitle}>No Active Wheel Strategy Positions</Text>
+            <Text style={styles.emptyTitle}>No wheels yet</Text>
             <Text style={styles.emptySub}>
-              {wheelUsed ? FREE_TIER_COPY.wheelEmptyUsed : FREE_TIER_COPY.wheelEmptyOpen}
+              {wheelUsed
+                ? 'Your free wheel is used. Start a 7-day trial to save another.'
+                : 'Start with a cash-secured put. Assignment and covered calls stay on this wheel.'}
             </Text>
-          </View>
+          </TouchableOpacity>
         )}
 
         {/* COMPLETED WHEEL ARCHIVE DRAWER */}

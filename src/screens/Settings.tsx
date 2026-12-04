@@ -33,6 +33,8 @@ import { FREE_TIER_COPY } from '../services/freeTierQuota';
 
 interface SettingsProps {
   isPremium: boolean;
+  isTrialActive?: boolean;
+  trialDaysRemaining?: number;
   retentionDays: number;
   updateRetentionDays: (days: number) => void;
   expirationAlertThreshold: number;
@@ -54,15 +56,15 @@ const FAQ_ITEMS = [
   },
   {
     q: 'How does The Wheel Strategy work?',
-    a: 'The Wheel is a 2-step income strategy: 1) Sell Cash-Secured Puts to generate yield. 2) If assigned, take ownership of stock at a discount and sell Covered Calls (via CoveredProfit) until called away.',
+    a: 'Sell a cash-secured put. If you are assigned, this app tracks the shares and the covered calls until the shares are called away.',
   },
   {
     q: 'What is Effective Stock Cost Basis?',
-    a: 'Your effective cost basis if assigned is: Strike Price - Put Premium Collected. For example, selling a $150 Put for $5 premium yields an effective purchase price of $145/share.',
+    a: 'Breakeven is the strike minus the premium per share. A $150 put sold for $5 has a breakeven of $145.',
   },
   {
     q: 'How is the Health Scorecard calculated?',
-    a: 'The Scorecard (0–100) evaluates Return on Capital (ROC %), Annualized APR/APY, Safety Cushion (Distance to Strike %), and Risk-Free Treasury Yield Spreads.',
+    a: 'The score reads Solid, Fair, or Weak from the return, how far the strike is below the stock, and whether earnings fall before expiration.',
   },
   {
     q: 'What does the free tier include?',
@@ -72,6 +74,8 @@ const FAQ_ITEMS = [
 
 export default function Settings({
   isPremium,
+  isTrialActive = false,
+  trialDaysRemaining = 0,
   retentionDays,
   updateRetentionDays,
   expirationAlertThreshold,
@@ -246,9 +250,17 @@ export default function Settings({
       <View style={styles.premiumBanner}>
         <Crown size={28} color="#F59E0B" style={{ marginRight: 12 }} />
         <View style={{ flex: 1 }}>
-          <Text style={styles.premiumTitle}>CashSecuredProfit {isPremium ? 'Pro' : 'Free Tier'}</Text>
+          <Text style={styles.premiumTitle}>
+            {isPremium && isTrialActive ? 'Trial' : isPremium ? 'Pro' : 'Free'}
+          </Text>
           <Text style={styles.premiumDesc}>
-            {isPremium ? 'Unlimited Portfolio Tracking & Pro Tools Active' : showFreeTierNote ? FREE_TIER_COPY.settingsFree : 'Upgrade to Pro for unlimited trades, Wheel Suite & advanced tools.'}
+            {isPremium && isTrialActive
+              ? `7-day trial is active${trialDaysRemaining > 0 ? ` · ${trialDaysRemaining} day${trialDaysRemaining === 1 ? '' : 's'} left` : ''}. Live strikes, alerts, rolls, and unlimited saves are on.`
+              : isPremium
+                ? 'Pro is active. Unlimited trades, live strikes, alerts, rolls, and export are on.'
+                : showFreeTierNote
+                  ? FREE_TIER_COPY.settingsFree
+                  : 'The put check, guides, and stock quotes are free.'}
           </Text>
         </View>
         {!isPremium && (

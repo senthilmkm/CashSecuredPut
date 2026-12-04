@@ -38,7 +38,8 @@ interface CalculatorProps {
   onOpenRollSim: (tradeData: any) => void;
   onOpenPaywall: () => void;
   isPremium: boolean;
-  showFreeTierNote?: boolean;
+  tradeSlotUsed?: boolean;
+  registerCancelTrialSave?: (cancel: () => void) => void;
   savedTradesCount: number;
 }
 
@@ -47,7 +48,8 @@ export default function Calculator({
   onOpenRollSim,
   onOpenPaywall,
   isPremium,
-  showFreeTierNote = false,
+  tradeSlotUsed = false,
+  registerCancelTrialSave,
   savedTradesCount,
 }: CalculatorProps) {
   const [ticker, setTicker] = useState('AAPL');
@@ -69,6 +71,7 @@ export default function Calculator({
   const [selectedExpFilter, setSelectedExpFilter] = useState<string>('all');
   const [metrics, setMetrics] = useState<CSPTradeMetrics | null>(null);
   const [savingPosition, setSavingPosition] = useState(false);
+  const pendingTrialSave = useRef<any>(null);
   const [marketStatusTimestamp, setMarketStatusTimestamp] = useState<number>(Date.now());
   const marketStatus = useMemo(() => getMarketSessionStatus(), [marketStatusTimestamp]);
 
@@ -414,6 +417,84 @@ export default function Calculator({
     }
   };
 
+  const buildTradeData = () => {
+    const sStrike = parseFloat(strikePrice);
+    const exactExpiration = (selectedContract && selectedContract.strike === sStrike && selectedContract.expiration)
+      ? selectedContract.expiration
+      : new Date(Date.now() + (parseInt(dte, 10) || 30) * 86400000).toISOString().split('T')[0];
+    return {
+      ticker: ticker.trim().toUpperCase(),
+      stockPrice: parseFloat(stockPrice),
+      strikePrice: sStrike,
+      premium: parseFloat(premium),
+      contracts: parseInt(contracts, 10) || 1,
+      dte: parseInt(dte, 10) || 30,
+      expirationDate: exactExpiration,
+      commissions: parseFloat(commissions) || 0,
+    };
+  };
+
+  const saveTradeData = async (tradeData: ReturnType<typeof buildTradeData>) => {
+    setSavingPosition(true);
+    try {
+      const result = await onSaveTrade(tradeData);
+      if (result.paywallTriggered) {
+        onOpenPaywall();
+      } else if (result.message) {
+        Alert.alert('Save needs a connection', result.message);
+      } else if (result.success) {
+        Alert.alert('Trade Saved!', `${tradeData.ticker} Put option saved to your portfolio.`);
+      }
+    } finally {
+      setSavingPosition(false);
+    }
+  };
+
+  useEffect(() => {
+    registerCancelTrialSave?.(() => {
+      pendingTrialSave.current = null;
+    });
+  }, [registerCancelTrialSave]);
+
+  useEffect(() => {
+    if (!isPremium || !pendingTrialSave.current) {
+      return;
+    }
+    const tradeData = pendingTrialSave.current;
+    pendingTrialSave.current = null;
+    void saveTradeData(tradeData);
+  }, [isPremium]);
+
+  const offerTrialOrFreeSave = (tradeData: ReturnType<typeof buildTradeData>) => {
+    Alert.alert(
+      'Save this put?',
+      'Start a 7-day free trial to save this trade and keep adding more.',
+      [
+        { text: 'Not now', style: 'cancel' },
+        {
+          text: 'Save this one trade free',
+          onPress: () => {
+            Alert.alert(
+              'One free trade',
+              FREE_TIER_COPY.calculatorNote,
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Save this trade', onPress: () => { void saveTradeData(tradeData); } },
+              ]
+            );
+          },
+        },
+        {
+          text: 'Start 7-Day Free Trial',
+          onPress: () => {
+            pendingTrialSave.current = tradeData;
+            onOpenPaywall();
+          },
+        },
+      ]
+    );
+  };
+
   const handleSavePosition = async () => {
     if (savingPosition) {
       return;
@@ -423,51 +504,28 @@ export default function Calculator({
       return;
     }
 
-    const sStrike = parseFloat(strikePrice);
-    const exactExpiration = (selectedContract && selectedContract.strike === sStrike && selectedContract.expiration)
-      ? selectedContract.expiration
-      : new Date(Date.now() + (parseInt(dte, 10) || 30) * 86400000).toISOString().split('T')[0];
-
-    const executeSave = async () => {
-      setSavingPosition(true);
-      const tradeData = {
-        ticker: ticker.trim().toUpperCase(),
-        stockPrice: parseFloat(stockPrice),
-        strikePrice: sStrike,
-        premium: parseFloat(premium),
-        contracts: parseInt(contracts, 10) || 1,
-        dte: parseInt(dte, 10) || 30,
-        expirationDate: exactExpiration,
-        commissions: parseFloat(commissions) || 0,
-      };
-
-      try {
-        const result = await onSaveTrade(tradeData);
-        if (result.paywallTriggered) {
-          onOpenPaywall();
-        } else if (result.message) {
-          Alert.alert('Save needs a connection', result.message);
-        } else if (result.success) {
-          Alert.alert('Trade Saved!', `${tradeData.ticker} Put option saved to your portfolio.`);
-        }
-      } finally {
-        setSavingPosition(false);
+    const tradeData = buildTradeData();
+    const continueSave = () => {
+      if (!isPremium && !tradeSlotUsed) {
+        offerTrialOrFreeSave(tradeData);
+        return;
       }
+      void saveTradeData(tradeData);
     };
 
     if (isSimulatedData) {
       Alert.alert(
         'Simulated Data Notice',
-        'This trade was calculated using estimated / simulated market data because live feeds were offline. Ensure you verify live strikes and bid/ask quotes with your broker before committing real funds.\n\nSave to active portfolio anyway?',
+        'This trade was calculated using estimated market data. Verify the strike and premium with your broker before you trade.\n\nContinue saving this put?',
         [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'Save Anyway', onPress: executeSave },
+          { text: 'Continue', onPress: continueSave },
         ]
       );
       return;
     }
 
-    await executeSave();
+    continueSave();
   };
 
   const getScoreColor = (score: number) => {
@@ -649,21 +707,13 @@ export default function Calculator({
         <View style={styles.chainCard}>
           <View style={styles.chainHeaderRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={styles.cardSectionTitle}>Live Options Chain (Puts)</Text>
+              <Text style={styles.cardSectionTitle}>Live put strikes</Text>
               {optionChain.length > 0 && (
                 <View style={styles.liveBadge}>
                   <Text style={styles.liveBadgeText}>LIVE</Text>
                 </View>
               )}
             </View>
-            {!isPremium && (
-              <TouchableOpacity onPress={onOpenPaywall} activeOpacity={0.8}>
-                <View style={styles.proTag}>
-                  <Crown color="#F59E0B" size={11} style={{ marginRight: 3 }} />
-                  <Text style={styles.proTagText}>PRO</Text>
-                </View>
-              </TouchableOpacity>
-            )}
           </View>
 
           {isPremium ? (
@@ -786,7 +836,10 @@ export default function Calculator({
           ) : (
             <TouchableOpacity style={styles.paywallOverlay} onPress={onOpenPaywall} activeOpacity={0.85}>
               <Sparkles size={20} color="#F59E0B" style={{ marginRight: 8 }} />
-              <Text style={styles.paywallText}>Live strikes are a Pro feature. Enter the strike and premium above.</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.paywallText}>Start 7-Day Free Trial</Text>
+                <Text style={styles.paywallSubtext}>The trial includes live put strikes.</Text>
+              </View>
             </TouchableOpacity>
           )}
         </View>
@@ -816,9 +869,6 @@ export default function Calculator({
             <Text style={styles.rollBtnText}>Roll Simulator</Text>
           </TouchableOpacity>
         </View>
-        {showFreeTierNote ? (
-          <Text style={styles.freeTierNote}>{FREE_TIER_COPY.calculatorNote}</Text>
-        ) : null}
 
         {/* 5. EXPANDABLE "TRADE DETAILS, GREEKS & MANUAL ADJUSTMENTS" TRAY */}
         <View style={styles.advancedDrawerCard}>
@@ -1450,11 +1500,16 @@ const styles = StyleSheet.create({
     borderColor: '#334155',
   },
   paywallText: {
-    flex: 1,
     color: '#F59E0B',
-    fontSize: 12.5,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '800',
     lineHeight: 18,
+  },
+  paywallSubtext: {
+    color: '#CBD5E1',
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: 2,
   },
   freeTierNote: {
     color: '#94A3B8',

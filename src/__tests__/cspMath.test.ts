@@ -11,7 +11,7 @@ import {
 } from '../services/storageUtils';
 import { checkEarningsRisk } from '../services/earningsService';
 import { getMarketSessionStatus } from '../services/marketHours';
-import { isCustomerEntitled } from '../services/entitlementUtils';
+import { isCustomerEntitled, readPremiumAccess } from '../services/entitlementUtils';
 import { decideClaim, emptyFlags } from '../services/freeTierQuota';
 import { cspDecisionLine, cspScoreLabel, formatClosedWinRate } from '../services/cspDisplay';
 
@@ -229,6 +229,19 @@ export function runCSPMathTests() {
   assert(isCustomerEntitled({ entitlements: { active: { custom_any_tier: {} } } }) === false, 'Rejects any other active RevenueCat entitlement');
   assert(isCustomerEntitled({ entitlements: { active: {} } }) === false, 'Returns false for empty active entitlements');
   assert(isCustomerEntitled(null) === false, 'Returns false for null customerInfo safely');
+  const trialAccess = readPremiumAccess({
+    entitlements: { active: { Premium: { periodType: 'TRIAL', expirationDate: '2026-12-11T00:00:00.000Z' } } },
+  }, new Date('2026-12-04T00:00:00.000Z').getTime());
+  assert(trialAccess.isPremium === true && trialAccess.isTrial === true && trialAccess.trialDaysRemaining === 7, 'An Apple trial is Pro access with days left');
+  const paidAccess = readPremiumAccess({
+    entitlements: { active: { Premium: { periodType: 'NORMAL', expirationDate: '2027-12-04T00:00:00.000Z' } } },
+  });
+  assert(paidAccess.isPremium === true && paidAccess.isTrial === false, 'A paid subscription is Pro and not a trial');
+  const introAccess = readPremiumAccess({
+    entitlements: { active: { premium: { periodType: 'intro', expirationDate: '2026-12-05T00:00:00.000Z' } } },
+  }, new Date('2026-12-04T00:00:00.000Z').getTime());
+  assert(introAccess.isTrial === true && introAccess.trialDaysRemaining === 1, 'An introductory period counts as the trial');
+  assert(readPremiumAccess(null).isPremium === false, 'Missing customer info is not a trial');
 
   // Test 12: Roll P&L Accounting & Zero Double-Counting
   // User opens AAPL Put at $5.00 premium
