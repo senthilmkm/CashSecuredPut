@@ -472,7 +472,7 @@ export default function Settings({
       </View>
 
       {/* Version Details */}
-      <Text style={styles.versionText}>CashSecuredProfit v1.2.0 (Expo SDK 57)</Text>
+      <Text style={styles.versionText}>CashSecuredProfit v1.3.0 (Expo SDK 57)</Text>
     </ScrollView>
   );
 }
