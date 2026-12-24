@@ -703,6 +703,21 @@ export default function Calculator({
           </View>
         )}
 
+        {!isPremium && metrics && (
+          <View style={styles.trialCtaBlock}>
+            <TouchableOpacity
+              style={styles.trialCtaBtn}
+              onPress={onOpenPaywall}
+              activeOpacity={0.85}
+            >
+              <LinearGradient colors={['#10B981', '#059669']} style={styles.trialCtaGradient}>
+                <Text style={styles.trialCtaText}>See live strikes — 7 days free</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+            <Text style={styles.trialCtaNote}>The put check stays free.</Text>
+          </View>
+        )}
+
         {/* 3. LIVE OPTIONS CHAIN CARD (Front & Center) */}
         <View style={styles.chainCard}>
           <View style={styles.chainHeaderRow}>
@@ -837,8 +852,8 @@ export default function Calculator({
             <TouchableOpacity style={styles.paywallOverlay} onPress={onOpenPaywall} activeOpacity={0.85}>
               <Sparkles size={20} color="#F59E0B" style={{ marginRight: 8 }} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.paywallText}>Start 7-Day Free Trial</Text>
-                <Text style={styles.paywallSubtext}>The trial includes live put strikes.</Text>
+                <Text style={styles.paywallText}>Live strikes</Text>
+                <Text style={styles.paywallSubtext}>Included with the 7-day trial.</Text>
               </View>
             </TouchableOpacity>
           )}
@@ -847,10 +862,17 @@ export default function Calculator({
         {/* 4. PRIMARY ACTION BUTTONS */}
         <View style={styles.actionButtonsRow}>
           <TouchableOpacity style={[styles.saveTradeBtn, savingPosition && { opacity: 0.7 }]} onPress={handleSavePosition} disabled={savingPosition} activeOpacity={0.85}>
-            <LinearGradient colors={['#10B981', '#059669']} style={styles.btnGradient}>
-              <Plus color="#FFF" size={18} style={{ marginRight: 6 }} />
-              <Text style={styles.btnText}>Save Position</Text>
-            </LinearGradient>
+            {isPremium ? (
+              <LinearGradient colors={['#10B981', '#059669']} style={styles.btnGradient}>
+                <Plus color="#FFF" size={18} style={{ marginRight: 6 }} />
+                <Text style={styles.btnText}>Save Position</Text>
+              </LinearGradient>
+            ) : (
+              <View style={styles.saveTradeBtnFree}>
+                <Plus color="#E2E8F0" size={18} style={{ marginRight: 6 }} />
+                <Text style={styles.saveTradeBtnFreeText}>Save Position</Text>
+              </View>
+            )}
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -1488,6 +1510,31 @@ const styles = StyleSheet.create({
     color: '#10B981',
     fontWeight: '700',
   },
+  trialCtaBlock: {
+    marginBottom: 12,
+  },
+  trialCtaBtn: {
+    borderRadius: 11,
+    overflow: 'hidden',
+  },
+  trialCtaGradient: {
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  trialCtaText: {
+    color: '#FFF',
+    fontWeight: '800',
+    fontSize: 16,
+  },
+  trialCtaNote: {
+    color: '#94A3B8',
+    fontSize: 12,
+    lineHeight: 16,
+    textAlign: 'center',
+    marginTop: 6,
+  },
   paywallOverlay: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1535,6 +1582,21 @@ const styles = StyleSheet.create({
   },
   btnText: {
     color: '#FFF',
+    fontWeight: '800',
+    fontSize: 15.5,
+  },
+  saveTradeBtnFree: {
+    paddingVertical: 12.5,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#0F172A',
+    borderWidth: 1,
+    borderColor: '#334155',
+    borderRadius: 11,
+  },
+  saveTradeBtnFreeText: {
+    color: '#E2E8F0',
     fontWeight: '800',
     fontSize: 15.5,
   },
