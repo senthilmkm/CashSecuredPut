@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
-import Purchases, { PurchasesPackage, PurchasesStoreProduct } from 'react-native-purchases';
+import Purchases, { PurchasesPackage, PurchasesStoreProduct, INTRO_ELIGIBILITY_STATUS } from 'react-native-purchases';
 import Constants from 'expo-constants';
+import { extractTrialInfo } from './paywallUtils';
 
 const REVENUECAT_API_KEYS = {
   apple: 'appl_ZbCxtdrMbIORlkCxysVNDhysoME', // Apple RevenueCat API key for CashSecuredProfit
@@ -34,12 +35,15 @@ export async function initializePurchases(): Promise<boolean> {
   }
 
   const apiKey = Platform.OS === 'ios' ? REVENUECAT_API_KEYS.apple : REVENUECAT_API_KEYS.google;
+  if (!apiKey || apiKey.includes('placeholder')) {
+    console.warn('[Purchases] RevenueCat API key is not configured for this platform.');
+    return false;
+  }
 
   try {
-    Purchases.setLogLevel(Purchases.LOG_LEVEL.DEBUG);
+    Purchases.setLogLevel(__DEV__ ? Purchases.LOG_LEVEL.DEBUG : Purchases.LOG_LEVEL.WARN);
     Purchases.configure({ apiKey });
     isPurchasesConfigured = true;
-    console.log('[Purchases] RevenueCat SDK initialized for CashSecuredProfit.');
     return true;
   } catch (error) {
     console.error('[Purchases] Failed to initialize RevenueCat:', error);
@@ -79,6 +83,11 @@ export async function checkPremiumStatus(): Promise<boolean> {
 export interface PlanDetails {
   identifier: string;
   priceString: string;
+  price?: number;
+  pricePerMonthString?: string | null;
+  hasFreeTrial?: boolean;
+  trialDays?: number;
+  trialLabel?: string;
   package?: PurchasesPackage;
   product?: PurchasesStoreProduct;
 }
@@ -86,6 +95,42 @@ export interface PlanDetails {
 export interface AvailablePlans {
   annual?: PlanDetails;
   monthly?: PlanDetails;
+}
+
+function mapEligibilityStatus(
+  status?: INTRO_ELIGIBILITY_STATUS
+): 'eligible' | 'ineligible' | 'unknown' {
+  if (status === INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE) {
+    return 'eligible';
+  }
+  if (
+    status === INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_INELIGIBLE ||
+    status === INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_NO_INTRO_OFFER_EXISTS
+  ) {
+    return 'ineligible';
+  }
+  return 'unknown';
+}
+
+function buildPlanDetails(
+  identifier: string,
+  priceString: string,
+  product?: PurchasesStoreProduct,
+  pkg?: PurchasesPackage,
+  eligibilityStatus?: 'eligible' | 'ineligible' | 'unknown'
+): PlanDetails {
+  const trialInfo = extractTrialInfo(product?.introPrice, eligibilityStatus);
+  return {
+    identifier,
+    priceString,
+    price: product?.price,
+    pricePerMonthString: product?.pricePerMonthString,
+    hasFreeTrial: trialInfo.hasFreeTrial,
+    trialDays: trialInfo.trialDays,
+    trialLabel: trialInfo.trialLabel,
+    package: pkg,
+    product,
+  };
 }
 
 /**
@@ -96,8 +141,24 @@ export async function getSubscriptionPlans(): Promise<AvailablePlans> {
 
   if (Platform.OS === 'web' || isExpoGo) {
     return {
-      annual: { identifier: PRODUCT_IDS.ANNUAL, priceString: '$39.99' },
-      monthly: { identifier: PRODUCT_IDS.MONTHLY, priceString: '$4.99' },
+      annual: {
+        identifier: PRODUCT_IDS.ANNUAL,
+        priceString: '$39.99',
+        price: 39.99,
+        pricePerMonthString: '$3.33',
+        hasFreeTrial: true,
+        trialDays: 7,
+        trialLabel: '7-day',
+      },
+      monthly: {
+        identifier: PRODUCT_IDS.MONTHLY,
+        priceString: '$4.99',
+        price: 4.99,
+        pricePerMonthString: '$4.99',
+        hasFreeTrial: true,
+        trialDays: 7,
+        trialLabel: '7-day',
+      },
     };
   }
 
@@ -128,19 +189,19 @@ export async function getSubscriptionPlans(): Promise<AvailablePlans> {
       for (const pkg of candidatePackages) {
         const prodId = (pkg.product?.identifier || pkg.identifier || '').toLowerCase();
         if ((prodId.includes('annual') || prodId.includes('yearly') || pkg.packageType === 'ANNUAL') && !result.annual) {
-          result.annual = {
-            identifier: pkg.product?.identifier || PRODUCT_IDS.ANNUAL,
-            priceString: pkg.product?.priceString || '$39.99',
-            package: pkg,
-            product: pkg.product,
-          };
+          result.annual = buildPlanDetails(
+            pkg.product?.identifier || PRODUCT_IDS.ANNUAL,
+            pkg.product?.priceString || '$39.99',
+            pkg.product,
+            pkg
+          );
         } else if ((prodId.includes('monthly') || pkg.packageType === 'MONTHLY') && !result.monthly) {
-          result.monthly = {
-            identifier: pkg.product?.identifier || PRODUCT_IDS.MONTHLY,
-            priceString: pkg.product?.priceString || '$4.99',
-            package: pkg,
-            product: pkg.product,
-          };
+          result.monthly = buildPlanDetails(
+            pkg.product?.identifier || PRODUCT_IDS.MONTHLY,
+            pkg.product?.priceString || '$4.99',
+            pkg.product,
+            pkg
+          );
         }
       }
     } catch (offeringsErr) {
@@ -154,21 +215,47 @@ export async function getSubscriptionPlans(): Promise<AvailablePlans> {
         for (const prod of products) {
           const prodId = (prod.identifier || '').toLowerCase();
           if ((prodId.includes('annual') || prodId.includes('yearly')) && !result.annual) {
-            result.annual = {
-              identifier: prod.identifier,
-              priceString: prod.priceString,
-              product: prod,
-            };
+            result.annual = buildPlanDetails(prod.identifier, prod.priceString, prod);
           } else if (prodId.includes('monthly') && !result.monthly) {
-            result.monthly = {
-              identifier: prod.identifier,
-              priceString: prod.priceString,
-              product: prod,
-            };
+            result.monthly = buildPlanDetails(prod.identifier, prod.priceString, prod);
           }
         }
       } catch (productsErr) {
         console.warn('[Purchases] Direct products fetch warning:', productsErr);
+      }
+    }
+
+    // 3. Check real Apple introductory offer eligibility on iOS so UI never promises a trial when ineligible
+    if (Platform.OS === 'ios') {
+      const idsToCheck = [result.annual?.identifier, result.monthly?.identifier].filter(
+        (id): id is string => Boolean(id)
+      );
+      if (idsToCheck.length > 0) {
+        try {
+          const eligibilityMap = await Purchases.checkTrialOrIntroductoryPriceEligibility(idsToCheck);
+          if (result.annual && eligibilityMap[result.annual.identifier]) {
+            const status = mapEligibilityStatus(eligibilityMap[result.annual.identifier].status);
+            result.annual = buildPlanDetails(
+              result.annual.identifier,
+              result.annual.priceString,
+              result.annual.product,
+              result.annual.package,
+              status
+            );
+          }
+          if (result.monthly && eligibilityMap[result.monthly.identifier]) {
+            const status = mapEligibilityStatus(eligibilityMap[result.monthly.identifier].status);
+            result.monthly = buildPlanDetails(
+              result.monthly.identifier,
+              result.monthly.priceString,
+              result.monthly.product,
+              result.monthly.package,
+              status
+            );
+          }
+        } catch (eligErr) {
+          console.warn('[Purchases] Intro eligibility check warning:', eligErr);
+        }
       }
     }
   } catch (error) {

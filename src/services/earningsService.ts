@@ -11,6 +11,7 @@ export interface EarningsRiskResult {
   daysUntilEarnings?: number;
   message?: string;
   isConfirmed?: boolean;
+  coverageKnown?: boolean;
 }
 
 // Known earnings announcement calendar dates for top traded CSP tickers
@@ -75,14 +76,20 @@ export function checkEarningsRisk(
           hasEarningsRisk: true,
           earningsDate: dStr,
           daysUntilEarnings: daysDiff,
-          isConfirmed: true,
-          message: `Earnings report scheduled on ${dStr} (${daysDiff === 0 ? 'Today' : `in ${daysDiff} days`}), before this option expires. High risk of binary price drop.`,
+          isConfirmed: false,
+          coverageKnown: true,
+          message: `Estimated earnings on ${dStr} (${daysDiff === 0 ? 'Today' : `in ${daysDiff} days`}), before expiration. Verify the exact date with your broker.`,
         };
       }
     }
+    return {
+      hasEarningsRisk: false,
+      coverageKnown: true,
+    };
   }
 
   return {
     hasEarningsRisk: false,
+    coverageKnown: false,
   };
 }

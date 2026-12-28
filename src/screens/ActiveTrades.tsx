@@ -4,6 +4,7 @@ import {
   Text,
   View,
   TouchableOpacity,
+  Pressable,
   ScrollView,
   Alert,
   Linking,
@@ -11,6 +12,7 @@ import {
   Platform,
   RefreshControl,
   ActivityIndicator,
+  Share,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
@@ -50,6 +52,7 @@ interface ActiveTradesProps {
   onRemoveTrade: (tradeId: string) => void;
   onRollTrade: (trade: CSPTrade) => void;
   onOpenRollSim?: () => void;
+  onGoToAnalyzer?: () => void;
   onTransitionToWheel?: (tradeData: { ticker: string; strike: number; premium: number; shares: number }) => void;
   onOpenPaywall: () => void;
   isPremium: boolean;
@@ -62,6 +65,7 @@ export default function ActiveTrades({
   onUpdateStatus,
   onRemoveTrade,
   onRollTrade,
+  onGoToAnalyzer,
   onTransitionToWheel,
   onOpenPaywall,
   isPremium,
@@ -89,6 +93,7 @@ export default function ActiveTrades({
   const [exportModalVisible, setExportModalVisible] = useState(false);
   const [exportData, setExportData] = useState<{ ticker: string; costBasis: string; shares: number } | null>(null);
   const [exportTradeObj, setExportTradeObj] = useState<CSPTrade | null>(null);
+  const pendingWheelTransitionRef = useRef<{ ticker: string; strike: number; premium: number; shares: number } | null>(null);
 
   // Live Portfolio Market Quotes
   const [liveQuotes, setLiveQuotes] = useState<Record<string, { price: number; change: number; changePercent: number; updatedAt: number }>>({});
@@ -201,13 +206,29 @@ export default function ActiveTrades({
     );
   };
 
-  const handleCopyParams = () => {
+  const handleCopyParams = async () => {
     if (!exportData) return;
     const summary = `Ticker: ${exportData.ticker}\nPurchase Price: $${exportData.costBasis}\nShares: ${exportData.shares}`;
-    
+
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator?.clipboard) {
-      navigator.clipboard.writeText(summary);
+      try {
+        await navigator.clipboard.writeText(summary);
+        Alert.alert('Copied to Clipboard', summary);
+        return;
+      } catch {
+        // Fall through to alert
+      }
     }
+
+    if (Platform.OS !== 'web') {
+      try {
+        await Share.share({ title: `${exportData.ticker} Assignment Details`, message: summary });
+        return;
+      } catch {
+        // Fall through to alert
+      }
+    }
+
     Alert.alert('Assignment Details', summary);
   };
 
@@ -257,7 +278,7 @@ export default function ActiveTrades({
           >
             <TrendingUp size={13} color={viewMode === 'analytics' ? '#FFF' : '#64748B'} style={{ marginRight: 4 }} />
             <Text style={[styles.segmentText, viewMode === 'analytics' && styles.segmentTextActive]}>
-              Paycheck 📊
+              Income
             </Text>
           </TouchableOpacity>
         </View>
@@ -275,24 +296,22 @@ export default function ActiveTrades({
           )}
         </TouchableOpacity>
       </View>
-      {/* Overview Summary Cards (Active vs History vs Analytics) */}
-      {viewMode === 'active' ? (
-        <>
-          <View style={styles.overviewGrid}>
-            <View style={styles.overviewCard}>
-              <Text style={styles.overviewLabel}>Cash set aside</Text>
-              <Text style={styles.overviewValPrimary}>${totalCollateral.toLocaleString()}</Text>
-              <Text style={styles.overviewSub}>On open puts</Text>
-            </View>
-
-            <View style={styles.overviewCard}>
-              <Text style={styles.overviewLabel}>Premium collected</Text>
-              <Text style={styles.overviewValSuccess}>+${totalPremium.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
-              <Text style={styles.overviewSub}>On open puts</Text>
-            </View>
+      {/* Overview Summary Cards (shown only when trades exist in the current view) */}
+      {viewMode === 'active' && trades.length > 0 ? (
+        <View style={styles.overviewGrid}>
+          <View style={styles.overviewCard}>
+            <Text style={styles.overviewLabel}>Cash set aside</Text>
+            <Text style={styles.overviewValPrimary}>${totalCollateral.toLocaleString()}</Text>
+            <Text style={styles.overviewSub}>On open puts</Text>
           </View>
-        </>
-      ) : viewMode === 'history' ? (
+
+          <View style={styles.overviewCard}>
+            <Text style={styles.overviewLabel}>Premium collected</Text>
+            <Text style={styles.overviewValSuccess}>+${totalPremium.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
+            <Text style={styles.overviewSub}>On open puts</Text>
+          </View>
+        </View>
+      ) : viewMode === 'history' && countedHistory.length > 0 ? (
         <View style={styles.overviewGrid}>
           <View style={styles.overviewCard}>
             <Text style={styles.overviewLabel}>Premium collected</Text>
@@ -313,19 +332,19 @@ export default function ActiveTrades({
         </View>
       ) : null}
 
-      {viewMode !== 'analytics' && (
-      <View style={styles.exportBar}>
-        <TouchableOpacity style={styles.exportPdfBtn} onPress={handleExportPrompt} activeOpacity={0.85}>
-          {isPremium ? (
-            <Share2 size={13} color="#FFF" style={{ marginRight: 5 }} />
-          ) : (
-            <Crown size={13} color="#F59E0B" style={{ marginRight: 5 }} />
-          )}
-          <Text style={styles.exportPdfBtnText}>
-            {isPremium ? 'Export' : 'Export is Pro'}
-          </Text>
-        </TouchableOpacity>
-      </View>
+      {viewMode !== 'analytics' && (trades.length > 0 || countedHistory.length > 0) && (
+        <View style={styles.exportBar}>
+          <TouchableOpacity style={styles.exportPdfBtn} onPress={handleExportPrompt} activeOpacity={0.85}>
+            {isPremium ? (
+              <Share2 size={13} color="#FFF" style={{ marginRight: 5 }} />
+            ) : (
+              <Crown size={13} color="#F59E0B" style={{ marginRight: 5 }} />
+            )}
+            <Text style={styles.exportPdfBtnText}>
+              {isPremium ? 'Export' : 'Export is Pro'}
+            </Text>
+          </TouchableOpacity>
+        </View>
       )}
 
 
@@ -372,22 +391,22 @@ export default function ActiveTrades({
                   hTrade.status === 'expired_worthless'
                     ? 'Expired worthless'
                     : hTrade.status === 'assigned'
-                    ? 'Assigned'
-                    : 'Closed early';
+                      ? 'Assigned'
+                      : 'Closed early';
 
                 const statusStyle =
                   hTrade.status === 'expired_worthless'
                     ? styles.tagOTM
                     : hTrade.status === 'assigned'
-                    ? styles.tagITM
-                    : styles.tagWarning;
+                      ? styles.tagITM
+                      : styles.tagWarning;
 
                 const textStyle =
                   hTrade.status === 'expired_worthless'
                     ? styles.tagTextOTM
                     : hTrade.status === 'assigned'
-                    ? styles.tagTextITM
-                    : styles.tagTextWarning;
+                      ? styles.tagTextITM
+                      : styles.tagTextWarning;
 
                 return (
                   <View key={hTrade.id} style={styles.tradeCard}>
@@ -455,7 +474,8 @@ export default function ActiveTrades({
             </TouchableOpacity>
           )}
 
-          {/* Filter Row with Compact vs Detailed Switcher */}
+          {/* Filter Row with Compact vs Detailed Switcher (only when open puts exist) */}
+          {trades.length > 0 && (
           <View style={styles.filterControlRow}>
             <View style={styles.filterRow}>
               <TouchableOpacity
@@ -498,24 +518,47 @@ export default function ActiveTrades({
               </TouchableOpacity>
             </View>
           </View>
+          )}
 
           {/* Empty State */}
           {filteredTrades.length === 0 ? (
-            <TouchableOpacity
-              style={styles.emptyCard}
-              activeOpacity={trades.length === 0 && tradeSlotUsed ? 0.85 : 1}
-              onPress={trades.length === 0 && tradeSlotUsed ? onOpenPaywall : undefined}
-            >
-              <Briefcase color="#475569" size={48} style={{ marginBottom: 12 }} />
-              <Text style={styles.emptyTitle}>{trades.length === 0 ? 'No open puts' : 'Nothing in this filter'}</Text>
+            <View style={styles.emptyCard}>
+              <Briefcase color="#475569" size={44} style={{ marginBottom: 12 }} />
+              <Text style={styles.emptyTitle}>{trades.length === 0 ? 'No open puts yet' : 'Nothing in this filter'}</Text>
               <Text style={styles.emptySub}>
                 {trades.length === 0
                   ? tradeSlotUsed
-                    ? 'Your free trade is used. Start a 7-day trial to save another.'
-                    : 'Use Analyzer to check a put, then save it.'
-                  : 'Try All to see every open put.'}
+                    ? 'Your free trade slot is used. Start a 7-day trial to save unlimited puts.'
+                    : 'Check a put in the Analyzer, then save it here to track expiration and income.'
+                  : 'No open puts match this filter right now.'}
               </Text>
-            </TouchableOpacity>
+
+              {trades.length === 0 && tradeSlotUsed ? (
+                <TouchableOpacity
+                  style={styles.emptyCtaBtn}
+                  onPress={onOpenPaywall}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.emptyCtaText}>Start 7-Day Free Trial</Text>
+                </TouchableOpacity>
+              ) : trades.length === 0 && onGoToAnalyzer ? (
+                <TouchableOpacity
+                  style={styles.emptyCtaBtn}
+                  onPress={onGoToAnalyzer}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.emptyCtaText}>Open Put Analyzer</Text>
+                </TouchableOpacity>
+              ) : trades.length > 0 ? (
+                <TouchableOpacity
+                  style={styles.emptyCtaBtn}
+                  onPress={() => setSelectedFilter('all')}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.emptyCtaText}>Show All Open Puts</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
           ) : (
             filteredTrades.map((trade) => {
               const liveQuote = liveQuotes[trade.ticker];
@@ -578,98 +621,114 @@ export default function ActiveTrades({
 
               return (
                 <View key={trade.id} style={styles.tradeCard}>
-              <View style={styles.cardTopRow}>
-                <View style={styles.tickerGroup}>
-                  <Text style={styles.tickerText}>{trade.ticker}</Text>
-                  <View style={[styles.statusTag, isITM ? styles.tagITM : styles.tagOTM]}>
-                    <Text style={[styles.tagText, isITM ? styles.tagTextITM : styles.tagTextOTM]}>
-                      {isITM ? 'In the money' : 'Out of the money'}
-                    </Text>
-                  </View>
-                  {eRisk.hasEarningsRisk && (
-                    <View style={styles.earningsTag}>
-                      <Text style={styles.earningsTagText}>⚠️ Earnings {eRisk.earningsDate}</Text>
+                  <View style={styles.cardTopRow}>
+                    <View style={styles.tickerGroup}>
+                      <Text style={styles.tickerText}>{trade.ticker}</Text>
+                      <View style={[styles.statusTag, isITM ? styles.tagITM : styles.tagOTM]}>
+                        <Text style={[styles.tagText, isITM ? styles.tagTextITM : styles.tagTextOTM]}>
+                          {isITM ? 'In the money' : 'Out of the money'}
+                        </Text>
+                      </View>
+                      {eRisk.hasEarningsRisk && (
+                        <View style={styles.earningsTag}>
+                          <Text style={styles.earningsTagText}>⚠️ Earnings {eRisk.earningsDate}</Text>
+                        </View>
+                      )}
                     </View>
-                  )}
+
+                    <View style={styles.dteBadge}>
+                      <Clock color="#94A3B8" size={12} style={{ marginRight: 4 }} />
+                      <Text style={styles.dteText}>{dteLeft} Days Left</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.tradeGrid}>
+                    <View style={styles.tradeCol}>
+                      <Text style={styles.tradeLabel}>Strike / stock</Text>
+                      <Text style={styles.tradeVal}>${trade.strikePrice.toFixed(2)} / ${currentStockPrice.toFixed(2)}</Text>
+                      <Text style={[styles.tradeCushionSub, { color: isITM ? '#EF4444' : '#10B981' }]}>
+                        {isITM
+                          ? 'Strike is above the stock'
+                          : `${cushionPercent.toFixed(1)}% below the stock`}
+                      </Text>
+                    </View>
+
+                    <View style={styles.tradeCol}>
+                      <Text style={styles.tradeLabel}>Cash collected</Text>
+                      <Text style={styles.tradeValSuccess}>+${netIncome}</Text>
+                    </View>
+
+                    <View style={styles.tradeCol}>
+                      <Text style={styles.tradeLabel}>Breakeven</Text>
+                      <Text style={styles.tradeVal}>${effectiveCost}/sh</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.cardActionsRow}>
+                    <TouchableOpacity
+                      style={[styles.actionBtn, styles.btnSuccess]}
+                      onPress={() =>
+                        Alert.alert(
+                          'Mark Expired Worthless?',
+                          'Option expired worthless. You keep 100% of the premium income.',
+                          [
+                            { text: 'Cancel', style: 'cancel' },
+                            { text: 'Confirm', onPress: () => onUpdateStatus(trade.id, 'expired_worthless') },
+                          ]
+                        )
+                      }
+                    >
+                      <CheckCircle2 color="#10B981" size={14} style={{ marginRight: 4 }} />
+                      <Text style={styles.btnSuccessText}>Expired (100% Win)</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[styles.actionBtn, styles.btnWarning]}
+                      onPress={() => handleMarkAssigned(trade)}
+                    >
+                      <ExternalLink color="#F59E0B" size={14} style={{ marginRight: 4 }} />
+                      <Text style={styles.btnWarningText}>Mark assigned</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity style={styles.iconActionBtn} onPress={() => onRollTrade(trade)}>
+                      <RefreshCw color="#3B82F6" size={16} />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity style={styles.iconActionBtn} onPress={() => onRemoveTrade(trade.id)}>
+                      <Trash2 color="#EF4444" size={16} />
+                    </TouchableOpacity>
+                  </View>
                 </View>
-
-                <View style={styles.dteBadge}>
-                  <Clock color="#94A3B8" size={12} style={{ marginRight: 4 }} />
-                  <Text style={styles.dteText}>{dteLeft} Days Left</Text>
-                </View>
-              </View>
-
-              <View style={styles.tradeGrid}>
-                <View style={styles.tradeCol}>
-                  <Text style={styles.tradeLabel}>Strike / stock</Text>
-                  <Text style={styles.tradeVal}>${trade.strikePrice.toFixed(2)} / ${currentStockPrice.toFixed(2)}</Text>
-                  <Text style={[styles.tradeCushionSub, { color: isITM ? '#EF4444' : '#10B981' }]}>
-                    {isITM
-                      ? 'Strike is above the stock'
-                      : `${cushionPercent.toFixed(1)}% below the stock`}
-                  </Text>
-                </View>
-
-                <View style={styles.tradeCol}>
-                  <Text style={styles.tradeLabel}>Cash collected</Text>
-                  <Text style={styles.tradeValSuccess}>+${netIncome}</Text>
-                </View>
-
-                <View style={styles.tradeCol}>
-                  <Text style={styles.tradeLabel}>Breakeven</Text>
-                  <Text style={styles.tradeVal}>${effectiveCost}/sh</Text>
-                </View>
-              </View>
-
-              <View style={styles.cardActionsRow}>
-                <TouchableOpacity
-                  style={[styles.actionBtn, styles.btnSuccess]}
-                  onPress={() =>
-                    Alert.alert(
-                      'Mark Expired Worthless?',
-                      'Option expired worthless. You keep 100% of the premium income.',
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: 'Confirm', onPress: () => onUpdateStatus(trade.id, 'expired_worthless') },
-                      ]
-                    )
-                  }
-                >
-                  <CheckCircle2 color="#10B981" size={14} style={{ marginRight: 4 }} />
-                  <Text style={styles.btnSuccessText}>Expired (100% Win)</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.actionBtn, styles.btnWarning]}
-                  onPress={() => handleMarkAssigned(trade)}
-                >
-                  <ExternalLink color="#F59E0B" size={14} style={{ marginRight: 4 }} />
-                  <Text style={styles.btnWarningText}>Mark assigned</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.iconActionBtn} onPress={() => onRollTrade(trade)}>
-                  <RefreshCw color="#3B82F6" size={16} />
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.iconActionBtn} onPress={() => onRemoveTrade(trade.id)}>
-                  <Trash2 color="#EF4444" size={16} />
-                </TouchableOpacity>
-              </View>
-            </View>
-          );
-        })
-      )}
+              );
+            })
+          )}
 
         </>
       )}
 
       {/* Wheel Strategy Assignment Export Modal */}
-      <Modal visible={exportModalVisible} animationType="slide" transparent>
+      <Modal
+        visible={exportModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setExportModalVisible(false)}
+        onDismiss={() => {
+          const payload = pendingWheelTransitionRef.current;
+          if (payload && onTransitionToWheel) {
+            pendingWheelTransitionRef.current = null;
+            onTransitionToWheel(payload);
+          }
+        }}
+      >
         <View style={styles.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setExportModalVisible(false)} />
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Wheel Strategy: Position Assigned</Text>
-              <TouchableOpacity onPress={() => setExportModalVisible(false)}>
+              <TouchableOpacity
+                onPress={() => setExportModalVisible(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
                 <X color="#94A3B8" size={20} />
               </TouchableOpacity>
             </View>
@@ -689,15 +748,23 @@ export default function ActiveTrades({
                 <TouchableOpacity
                   style={styles.launchBtn}
                   onPress={() => {
-                    setExportModalVisible(false);
                     if (onTransitionToWheel && exportTradeObj) {
                       const prem = exportTradeObj.cumulativePremium || exportTradeObj.premium;
-                      onTransitionToWheel({
+                      const payload = {
                         ticker: exportTradeObj.ticker,
                         strike: exportTradeObj.strikePrice,
                         premium: prem,
                         shares: exportTradeObj.contracts * 100,
-                      });
+                      };
+                      if (Platform.OS === 'ios') {
+                        pendingWheelTransitionRef.current = payload;
+                        setExportModalVisible(false);
+                      } else {
+                        setExportModalVisible(false);
+                        onTransitionToWheel(payload);
+                      }
+                    } else {
+                      setExportModalVisible(false);
                     }
                   }}
                   activeOpacity={0.85}
@@ -710,7 +777,7 @@ export default function ActiveTrades({
 
                 <TouchableOpacity style={styles.copyBtn} onPress={handleCopyParams} activeOpacity={0.85}>
                   <Copy color="#3B82F6" size={16} style={{ marginRight: 6 }} />
-                  <Text style={styles.copyBtnText}>Copy Parameters to Clipboard</Text>
+                  <Text style={styles.copyBtnText}>Copy or Share Parameters</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -722,40 +789,40 @@ export default function ActiveTrades({
 }
 
 const styles = StyleSheet.create({
-    viewModeSegment: {
-      flexDirection: 'row',
-      backgroundColor: '#161E2E',
-      borderRadius: 12,
-      padding: 4,
-      marginBottom: 14,
-      borderWidth: 1,
-      borderColor: '#1E293B',
-    },
-    segmentBtn: {
-      flex: 1,
-      flexDirection: 'row',
-      justifyContent: 'center',
-      alignItems: 'center',
-      paddingVertical: 10,
-      borderRadius: 8,
-    },
-    segmentBtnActive: {
-      backgroundColor: '#3B82F6',
-    },
-    segmentText: {
-      fontSize: 13,
-      fontWeight: '700',
-      color: '#64748B',
-    },
-    segmentTextActive: {
-      color: '#FFF',
-    },
-    tagWarning: {
-      backgroundColor: '#451A03',
-    },
-    tagTextWarning: {
-      color: '#F59E0B',
-    },
+  viewModeSegment: {
+    flexDirection: 'row',
+    backgroundColor: '#161E2E',
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+  },
+  segmentBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  segmentBtnActive: {
+    backgroundColor: '#3B82F6',
+  },
+  segmentText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  segmentTextActive: {
+    color: '#FFF',
+  },
+  tagWarning: {
+    backgroundColor: '#451A03',
+  },
+  tagTextWarning: {
+    color: '#F59E0B',
+  },
   container: {
     flex: 1,
     backgroundColor: '#0B0F19',
@@ -966,6 +1033,18 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 18,
+  },
+  emptyCtaBtn: {
+    marginTop: 16,
+    backgroundColor: '#10B981',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  emptyCtaText: {
+    color: '#0B0F19',
+    fontSize: 13,
+    fontWeight: '800',
   },
   tradeCard: {
     backgroundColor: '#161E2E',
@@ -1348,4 +1427,4 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     lineHeight: 18,
   },
-});
+});

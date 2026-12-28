@@ -9,10 +9,11 @@ import {
   Platform,
   Alert,
   Linking,
+  StatusBar as RNStatusBar,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
-import { Search, Briefcase, RefreshCw, Settings as SettingsIcon, Crown, Sparkles, RotateCcw, BookOpen } from 'lucide-react-native';
+import { Search, Briefcase, RefreshCw, Settings as SettingsIcon, Crown, Sparkles, RotateCcw, BookOpen, ChevronLeft } from 'lucide-react-native';
 import * as Notifications from 'expo-notifications';
 import { useAppStorage } from './src/hooks/useAppStorage';
 import { calculateDaysRemaining } from './src/services/exportService';
@@ -26,25 +27,44 @@ import Subscription from './src/screens/Subscription';
 import Onboarding from './src/screens/Onboarding';
 import { FREE_TIER_COPY } from './src/services/freeTierQuota';
 
-// Silence foreground notifications while using app
+// Display expiration alert notifications clearly even if triggered while the app is open
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowBanner: false,
-    shouldShowList: false,
-    shouldPlaySound: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
     shouldSetBadge: false,
   }),
 });
 
+const SCREEN_HEADERS: Record<'analyzer' | 'wheel' | 'portfolio' | 'guides' | 'roll' | 'settings', { title: string; subtitle: string }> = {
+  analyzer: { title: 'Put Analyzer', subtitle: 'Check return, breakeven & risk' },
+  portfolio: { title: 'Portfolio', subtitle: 'Track open puts & closed income' },
+  wheel: { title: 'Wheel Tracker', subtitle: 'Manage puts, shares & covered calls' },
+  guides: { title: 'Learn', subtitle: 'Cash-secured put & wheel guides' },
+  roll: { title: 'Roll Simulator', subtitle: 'Compare rolling strike & expiration' },
+  settings: { title: 'Settings', subtitle: 'Alerts, exports & subscription' },
+};
+
 export default function App() {
   const [currentTab, setCurrentTab] = useState<'analyzer' | 'wheel' | 'portfolio' | 'guides' | 'roll' | 'settings'>('analyzer');
+  const [rollOriginTab, setRollOriginTab] = useState<'analyzer' | 'portfolio'>('portfolio');
   const wheelTransitionLock = useRef(false);
   const [showPaywall, setShowPaywall] = useState<boolean>(false);
   const paywallSucceededRef = useRef(false);
+  const pendingPaywallAfterOnboardingRef = useRef(false);
   const cancelTrialSaveRef = useRef<(() => void) | null>(null);
   const cancelTrialWheelRef = useRef<(() => void) | null>(null);
   const [showReplayTour, setShowReplayTour] = useState<boolean>(false);
   const [activeRollData, setActiveRollData] = useState<any>(null);
+
+  const handleClosePaywall = () => {
+    setShowPaywall(false);
+    if (!paywallSucceededRef.current) {
+      cancelTrialSaveRef.current?.();
+      cancelTrialWheelRef.current?.();
+    }
+  };
 
   const {
     trades,
@@ -107,11 +127,14 @@ export default function App() {
         const notifiedMap: Record<string, string> = notifiedRaw ? JSON.parse(notifiedRaw) : {};
 
         let mapChanged = false;
+        const now = new Date();
         for (const trade of trades) {
           if (isCancelled) return;
+          if (trade.status !== 'active') continue;
           const dteLeft = calculateDaysRemaining(trade.expirationDate, trade.dte);
-          if (dteLeft <= expirationAlertThreshold && trade.status === 'active') {
-            // Deduplicate: notify at most once per calendar day per position
+
+          if (dteLeft <= expirationAlertThreshold) {
+            // Already within threshold: notify at most once per calendar day per position
             if (notifiedMap[trade.id] !== todayStr) {
               await Notifications.scheduleNotificationAsync({
                 identifier: `csp_expiry_${trade.id}`,
@@ -123,6 +146,31 @@ export default function App() {
               });
               notifiedMap[trade.id] = todayStr;
               mapChanged = true;
+            }
+          } else {
+            // Future expiration: schedule a real background notification at 9:00 AM local time on (expiration - threshold)
+            const daysUntilAlert = dteLeft - expirationAlertThreshold;
+            const alertDate = new Date(
+              now.getFullYear(),
+              now.getMonth(),
+              now.getDate() + daysUntilAlert,
+              9,
+              0,
+              0,
+              0
+            );
+            if (alertDate.getTime() > Date.now() + 60_000) {
+              await Notifications.scheduleNotificationAsync({
+                identifier: `csp_expiry_${trade.id}`,
+                content: {
+                  title: `CSP Expiration Alert: ${trade.ticker}`,
+                  body: `Your $${trade.strikePrice} ${trade.ticker} Put option expires in ${expirationAlertThreshold} day${expirationAlertThreshold === 1 ? '' : 's'}! Check position status.`,
+                },
+                trigger: {
+                  type: Notifications.SchedulableTriggerInputTypes.DATE,
+                  date: alertDate,
+                },
+              });
             }
           }
         }
@@ -166,9 +214,17 @@ export default function App() {
     };
   }, [loading, hasProAccess, noteExisting]);
 
-  const handleOpenRollWithData = (tradeData: any) => {
+  const handleOpenRollWithData = (tradeData: any, origin: 'analyzer' | 'portfolio' = 'portfolio') => {
+    setRollOriginTab(origin);
     setActiveRollData(tradeData);
     setCurrentTab('roll');
+  };
+
+  const handleSelectTab = (tab: 'analyzer' | 'wheel' | 'portfolio' | 'guides' | 'settings') => {
+    if (currentTab === 'roll') {
+      setActiveRollData(null);
+    }
+    setCurrentTab(tab);
   };
 
   const handleTransitionTradeToWheel = async (tradeData: { ticker: string; strike: number; premium: number; shares: number }) => {
@@ -186,21 +242,15 @@ export default function App() {
       if (!hasProAccess) {
         if (list.length > 0) {
           noteExisting('wheel', list.length).catch(() => undefined);
+          paywallSucceededRef.current = false;
           setShowPaywall(true);
-          Alert.alert(FREE_TIER_COPY.wheelTitle, FREE_TIER_COPY.wheelBody, [
-            { text: 'Unlock Pro', onPress: () => setShowPaywall(true) },
-            { text: 'Cancel', style: 'cancel' },
-          ]);
           return;
         }
         const claim = await claimWheelSlot();
         if (!claim.ok) {
           if (claim.paywall) {
+            paywallSucceededRef.current = false;
             setShowPaywall(true);
-            Alert.alert(FREE_TIER_COPY.wheelTitle, FREE_TIER_COPY.wheelBody, [
-              { text: 'Unlock Pro', onPress: () => setShowPaywall(true) },
-              { text: 'Cancel', style: 'cancel' },
-            ]);
           } else if (claim.message) {
             Alert.alert('Save needs a connection', claim.message);
           }
@@ -264,10 +314,28 @@ export default function App() {
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
 
-      {/* Top App Header with Trial Status */}
+      {/* Top App Header with Current Screen Context & Trial Status */}
       <View style={styles.topHeader}>
         <View style={styles.headerTitleRow}>
-          <Text style={styles.headerTitle}>CashSecured Put</Text>
+          <View style={styles.headerLeftGroup}>
+            {currentTab === 'roll' && (
+              <TouchableOpacity
+                style={styles.headerBackBtn}
+                onPress={() => {
+                  setActiveRollData(null);
+                  setCurrentTab(rollOriginTab);
+                }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                activeOpacity={0.7}
+              >
+                <ChevronLeft color="#10B981" size={20} />
+              </TouchableOpacity>
+            )}
+            <View>
+              <Text style={styles.headerTitle}>{SCREEN_HEADERS[currentTab].title}</Text>
+              <Text style={styles.headerSubtitle}>{SCREEN_HEADERS[currentTab].subtitle}</Text>
+            </View>
+          </View>
 
           <TouchableOpacity onPress={handleBadgePress} activeOpacity={0.8} disabled={loading}>
             <View
@@ -279,7 +347,7 @@ export default function App() {
               {isPremium && isTrialActive ? (
                 <Sparkles color="#FFF" size={12} style={{ marginRight: 4 }} />
               ) : (
-                <Crown color={isPremium ? '#FFF' : '#94A3B8'} size={12} style={{ marginRight: 4 }} />
+                <Crown color={isPremium ? '#FFF' : '#F59E0B'} size={12} style={{ marginRight: 4 }} />
               )}
               <Text style={styles.tierBadgeText}>
                 {loading
@@ -290,7 +358,7 @@ export default function App() {
                       : 'TRIAL'
                     : isPremium
                       ? 'PRO'
-                      : 'FREE'}
+                      : 'TRY PRO'}
               </Text>
             </View>
           </TouchableOpacity>
@@ -302,7 +370,8 @@ export default function App() {
         {currentTab === 'analyzer' && (
           <Calculator
             onSaveTrade={addTrade}
-            onOpenRollSim={handleOpenRollWithData}
+            onOpenRollSim={(data) => handleOpenRollWithData(data, 'analyzer')}
+            onGoToPortfolio={() => handleSelectTab('portfolio')}
             onOpenPaywall={() => {
               paywallSucceededRef.current = false;
               setShowPaywall(true);
@@ -343,8 +412,9 @@ export default function App() {
             history={history}
             onUpdateStatus={updateTradeStatus}
             onRemoveTrade={removeTrade}
-            onRollTrade={handleOpenRollWithData}
-            onOpenRollSim={() => handleOpenRollWithData(null)}
+            onRollTrade={(trade) => handleOpenRollWithData(trade, 'portfolio')}
+            onOpenRollSim={() => handleOpenRollWithData(null, 'portfolio')}
+            onGoToAnalyzer={() => handleSelectTab('analyzer')}
             onTransitionToWheel={handleTransitionTradeToWheel}
             onOpenPaywall={() => setShowPaywall(true)}
             isPremium={hasProAccess}
@@ -363,10 +433,6 @@ export default function App() {
             onOpenPaywall={() => setShowPaywall(true)}
             isPremium={hasProAccess}
             onDismissActiveTrade={() => setActiveRollData(null)}
-            onBack={() => {
-              setActiveRollData(null);
-              setCurrentTab('portfolio');
-            }}
             onRollSuccess={() => {
               setActiveRollData(null);
               setCurrentTab('portfolio');
@@ -397,30 +463,30 @@ export default function App() {
       <View style={styles.tabBar}>
         <TouchableOpacity
           style={styles.tabItem}
-          onPress={() => setCurrentTab('analyzer')}
+          onPress={() => handleSelectTab('analyzer')}
         >
-          <Search color={currentTab === 'analyzer' ? '#10B981' : '#64748B'} size={20} />
-          <Text style={[styles.tabLabel, currentTab === 'analyzer' && styles.tabLabelActive]}>Analyzer</Text>
+          <Search color={currentTab === 'analyzer' || (currentTab === 'roll' && rollOriginTab === 'analyzer') ? '#10B981' : '#64748B'} size={20} />
+          <Text style={[styles.tabLabel, (currentTab === 'analyzer' || (currentTab === 'roll' && rollOriginTab === 'analyzer')) && styles.tabLabelActive]}>Analyzer</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.tabItem}
-          onPress={() => setCurrentTab('portfolio')}
+          onPress={() => handleSelectTab('portfolio')}
         >
           <View>
-            <Briefcase color={currentTab === 'portfolio' || currentTab === 'roll' ? '#10B981' : '#64748B'} size={20} />
+            <Briefcase color={currentTab === 'portfolio' || (currentTab === 'roll' && rollOriginTab === 'portfolio') ? '#10B981' : '#64748B'} size={20} />
             {trades.length > 0 && (
               <View style={styles.tabBadge}>
                 <Text style={styles.tabBadgeText}>{trades.length}</Text>
               </View>
             )}
           </View>
-          <Text style={[styles.tabLabel, (currentTab === 'portfolio' || currentTab === 'roll') && styles.tabLabelActive]}>Portfolio</Text>
+          <Text style={[styles.tabLabel, (currentTab === 'portfolio' || (currentTab === 'roll' && rollOriginTab === 'portfolio')) && styles.tabLabelActive]}>Portfolio</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.tabItem}
-          onPress={() => setCurrentTab('wheel')}
+          onPress={() => handleSelectTab('wheel')}
         >
           <RotateCcw color={currentTab === 'wheel' ? '#10B981' : '#64748B'} size={20} />
           <Text style={[styles.tabLabel, currentTab === 'wheel' && styles.tabLabelActive]}>Wheel</Text>
@@ -428,7 +494,7 @@ export default function App() {
 
         <TouchableOpacity
           style={styles.tabItem}
-          onPress={() => setCurrentTab('guides')}
+          onPress={() => handleSelectTab('guides')}
         >
           <BookOpen color={currentTab === 'guides' ? '#10B981' : '#64748B'} size={20} />
           <Text style={[styles.tabLabel, currentTab === 'guides' && styles.tabLabelActive]}>Learn</Text>
@@ -436,7 +502,7 @@ export default function App() {
 
         <TouchableOpacity
           style={styles.tabItem}
-          onPress={() => setCurrentTab('settings')}
+          onPress={() => handleSelectTab('settings')}
         >
           <SettingsIcon color={currentTab === 'settings' ? '#10B981' : '#64748B'} size={20} />
           <Text style={[styles.tabLabel, currentTab === 'settings' && styles.tabLabelActive]}>Settings</Text>
@@ -449,11 +515,24 @@ export default function App() {
         visible={(!loading && !hasCompletedOnboarding) || showReplayTour}
         animationType="slide"
         presentationStyle="fullScreen"
+        onDismiss={() => {
+          if (pendingPaywallAfterOnboardingRef.current) {
+            pendingPaywallAfterOnboardingRef.current = false;
+            setShowPaywall(true);
+          }
+        }}
+        onRequestClose={() => {
+          if (!hasCompletedOnboarding) {
+            completeOnboarding();
+          }
+          setShowReplayTour(false);
+        }}
       >
         <Onboarding
           visible={(!loading && !hasCompletedOnboarding) || showReplayTour}
           isReplay={showReplayTour}
           onComplete={() => {
+            pendingPaywallAfterOnboardingRef.current = false;
             if (!hasCompletedOnboarding) {
               completeOnboarding();
             }
@@ -465,21 +544,24 @@ export default function App() {
             }
             setShowReplayTour(false);
             paywallSucceededRef.current = false;
-            setShowPaywall(true);
+            if (Platform.OS === 'ios') {
+              pendingPaywallAfterOnboardingRef.current = true;
+            } else {
+              setShowPaywall(true);
+            }
           }}
         />
       </Modal>
 
       {/* RevenueCat Paywall Modal */}
-      <Modal visible={showPaywall} animationType="slide" presentationStyle="pageSheet">
+      <Modal
+        visible={showPaywall}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={handleClosePaywall}
+      >
         <Subscription
-          onClose={() => {
-            setShowPaywall(false);
-            if (!paywallSucceededRef.current) {
-              cancelTrialSaveRef.current?.();
-              cancelTrialWheelRef.current?.();
-            }
-          }}
+          onClose={handleClosePaywall}
           onSuccess={() => {
             paywallSucceededRef.current = true;
             refreshPremiumStatus();
@@ -496,6 +578,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#0B0F19',
+    paddingTop: Platform.OS === 'android' ? RNStatusBar.currentHeight || 0 : 0,
   },
   topHeader: {
     paddingHorizontal: 16,
@@ -509,11 +592,27 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  headerLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 10,
+  },
+  headerBackBtn: {
+    marginRight: 6,
+    padding: 2,
+  },
   headerTitle: {
     fontSize: 17,
     fontWeight: '900',
     color: '#F8FAFC',
     letterSpacing: -0.4,
+  },
+  headerSubtitle: {
+    fontSize: 11,
+    color: '#94A3B8',
+    fontWeight: '500',
+    marginTop: 1,
   },
   tierBadge: {
     flexDirection: 'row',

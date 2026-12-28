@@ -8,6 +8,7 @@ import {
   ScrollView,
   Platform,
   Alert,
+  StatusBar as RNStatusBar,
 } from 'react-native';
 import {
   TrendingUp,
@@ -80,7 +81,7 @@ export default function Onboarding({
           </View>
 
           <TouchableOpacity
-            onPress={onComplete}
+            onPress={isReplay ? onComplete : onOpenPaywall}
             activeOpacity={0.7}
             hitSlop={{ top: 12, bottom: 12, left: 14, right: 14 }}
             style={styles.skipButton}
@@ -273,23 +274,22 @@ export default function Onboarding({
             <View style={styles.finalActions}>
               <TouchableOpacity
                 style={styles.primaryButton}
-                onPress={() => {
-                  onComplete();
-                  onOpenPaywall();
-                }}
+                onPress={onOpenPaywall}
                 activeOpacity={0.85}
               >
                 <Crown color="#0B0F19" size={18} style={{ marginRight: 6 }} />
-                <Text style={styles.primaryButtonText}>Start 7-Day Free Trial</Text>
+                <Text style={styles.primaryButtonText}>See 7-Day Free Trial</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.secondaryButton}
-                onPress={onComplete}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.secondaryButtonText}>Continue free</Text>
-              </TouchableOpacity>
+              {isReplay && (
+                <TouchableOpacity
+                  style={styles.secondaryButton}
+                  onPress={onComplete}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.secondaryButtonText}>Done</Text>
+                </TouchableOpacity>
+              )}
 
               <TouchableOpacity
                 style={styles.restoreButton}
@@ -313,6 +313,7 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#0B0F19',
+    paddingTop: Platform.OS === 'android' ? RNStatusBar.currentHeight || 0 : 0,
   },
   container: {
     flex: 1,

@@ -1,8 +1,10 @@
-﻿import { runCSPMathTests } from './cspMath.test';
+import { runCSPMathTests } from './cspMath.test';
 import { runFreeTierTests } from './freeTier.test';
+import { runPaywallTests } from './paywall.test';
 
 async function main() {
   await runFreeTierTests();
+  runPaywallTests();
   runCSPMathTests();
 }
 

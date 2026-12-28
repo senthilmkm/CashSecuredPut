@@ -294,6 +294,8 @@ export function useAppStorage() {
       AsyncStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify([])),
       AsyncStorage.setItem(STORAGE_KEYS.WHEEL, JSON.stringify([])),
       AsyncStorage.setItem('@csp_wheel_initialized', 'true'),
+      AsyncStorage.removeItem('@CashSecuredProfit:annual_income_goal'),
+      AsyncStorage.removeItem('@csp_notified_dates'),
     ]);
   };
 

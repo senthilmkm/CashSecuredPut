@@ -5,6 +5,18 @@ import { BROKER_CONFIG } from '../config/broker';
 
 export { StockQuote, CSPOptionContract };
 
+const PROXY_FETCH_TIMEOUT_MS = 10000;
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = PROXY_FETCH_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function proxyRequestHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -28,7 +40,7 @@ export async function fetchStockQuoteFromProxy(
   const cleanProxyUrl = proxyUrl.replace(/\/$/, '');
   
   const url = `${cleanProxyUrl}/quotes?symbol=${cleanSymbol}&accountId=${accountId}`;
-  const response = await fetch(url, {
+  const response = await fetchWithTimeout(url, {
     method: 'GET',
     headers: proxyRequestHeaders(),
   });
@@ -70,7 +82,7 @@ export async function fetchPutOptionChainFromProxy(
 
   const dteParam = dte ? `&dte=${dte}` : '';
   const url = `${cleanProxyUrl}/options?symbol=${cleanSymbol}&accountId=${accountId}&stockPrice=${stockPrice}&optionType=put${dteParam}`;
-  const response = await fetch(url, {
+  const response = await fetchWithTimeout(url, {
     method: 'GET',
     headers: proxyRequestHeaders(),
   });

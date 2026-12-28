@@ -25,11 +25,9 @@ import {
   ShieldAlert,
   Compass,
 } from 'lucide-react-native';
-import * as Sharing from 'expo-sharing';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as Print from 'expo-print';
 import { CSPTrade } from '../hooks/useAppStorage';
 import { FREE_TIER_COPY } from '../services/freeTierQuota';
+import { exportPortfolioCSV, exportPortfolioPDF } from '../services/exportService';
 
 interface SettingsProps {
   isPremium: boolean;
@@ -45,23 +43,10 @@ interface SettingsProps {
   onOpenPaywall: () => void;
   onReplayTour?: () => void;
   showFreeTierNote?: boolean;
-  navigation?: any;
 }
 
 
 const FAQ_ITEMS = [
-  {
-    q: 'What is a Cash-Secured Put (CSP)?',
-    a: 'A Cash-Secured Put is an options strategy where you sell a Put option and set aside enough cash collateral (Strike Price × 100 shares) to buy the stock if assigned. You collect a cash premium upfront.',
-  },
-  {
-    q: 'How does The Wheel Strategy work?',
-    a: 'Sell a cash-secured put. If you are assigned, this app tracks the shares and the covered calls until the shares are called away.',
-  },
-  {
-    q: 'What is Effective Stock Cost Basis?',
-    a: 'Breakeven is the strike minus the premium per share. A $150 put sold for $5 has a breakeven of $145.',
-  },
   {
     q: 'How is the Health Scorecard calculated?',
     a: 'The score reads Solid, Fair, or Weak from the return, how far the strike is below the stock, and whether earnings fall before expiration.',
@@ -106,33 +91,14 @@ export default function Settings({
       return;
     }
 
-    try {
-      const allTrades = [...trades, ...history];
-      if (allTrades.length === 0) {
-        Alert.alert('No Data to Export', 'Your trade portfolio is currently empty.');
-        return;
-      }
+    if (trades.length === 0 && history.length === 0) {
+      Alert.alert('No Data to Export', 'Your trade portfolio is currently empty.');
+      return;
+    }
 
-      let csvContent = 'ID,Ticker,Status,StockPrice,StrikePrice,Premium,Contracts,DTE,NetIncome,EffectiveCost,CreatedAt\n';
-      allTrades.forEach((t) => {
-        const isHistory = t.status !== 'active';
-        const prem = isHistory ? (t.cumulativePremium !== undefined ? t.cumulativePremium : t.premium) : t.premium;
-        const basisCredit = t.cumulativeCostBasisCredit || t.cumulativePremium || t.premium;
-        const netIncome = prem * 100 * t.contracts - t.commissions;
-        const effectiveCost = Math.max(0, t.strikePrice - basisCredit);
-        csvContent += `${t.id},${t.ticker},${t.status},${t.stockPrice},${t.strikePrice},${t.premium},${t.contracts},${t.dte},${netIncome.toFixed(2)},${effectiveCost.toFixed(2)},${t.createdAt}\n`;
-      });
-
-      const fileUri = `${FileSystem.documentDirectory}CashSecuredProfit_Portfolio.csv`;
-      await FileSystem.writeAsStringAsync(fileUri, csvContent, { encoding: FileSystem.EncodingType.UTF8 });
-
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(fileUri);
-      } else {
-        Alert.alert('Export Successful', `CSV saved to ${fileUri}`);
-      }
-    } catch (error: any) {
-      Alert.alert('Export Error', error.message || 'Failed to export CSV file.');
+    const ok = await exportPortfolioCSV(trades, history);
+    if (!ok) {
+      Alert.alert('Export Error', 'Could not export CSV file.');
     }
   };
 
@@ -142,83 +108,14 @@ export default function Settings({
       return;
     }
 
-    try {
-      const allTrades = [...trades, ...history];
-      if (allTrades.length === 0) {
-        Alert.alert('No Data to Export', 'Your trade portfolio is currently empty.');
-        return;
-      }
+    if (trades.length === 0 && history.length === 0) {
+      Alert.alert('No Data to Export', 'Your trade portfolio is currently empty.');
+      return;
+    }
 
-      let rowsHtml = '';
-      allTrades.forEach((t) => {
-        const isHistory = t.status !== 'active';
-        const prem = isHistory ? (t.cumulativePremium !== undefined ? t.cumulativePremium : t.premium) : t.premium;
-        const basisCredit = t.cumulativeCostBasisCredit || t.cumulativePremium || t.premium;
-        const netIncome = (prem * 100 * t.contracts - t.commissions).toFixed(2);
-        const effectiveCost = Math.max(0, t.strikePrice - basisCredit).toFixed(2);
-        const collateral = (t.strikePrice * 100 * t.contracts).toLocaleString();
-
-        rowsHtml += `
-          <tr>
-            <td><strong>${t.ticker}</strong></td>
-            <td>$${t.strikePrice.toFixed(2)}</td>
-            <td>$${t.stockPrice.toFixed(2)}</td>
-            <td>$${t.premium.toFixed(2)}</td>
-            <td>${t.contracts}</td>
-            <td>$${collateral}</td>
-            <td style="color: #10B981;">+$${netIncome}</td>
-            <td>$${effectiveCost}</td>
-            <td>${t.status}</td>
-          </tr>
-        `;
-      });
-
-      const htmlContent = `
-        <html>
-          <head>
-            <style>
-              body { font-family: Helvetica, Arial, sans-serif; padding: 20px; color: #0f172a; }
-              h1 { color: #0B0F19; border-bottom: 2px solid #3B82F6; padding-bottom: 8px; }
-              table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-              th, td { border: 1px solid #cbd5e1; padding: 10px; text-align: left; font-size: 12px; }
-              th { background-color: #f1f5f9; font-weight: bold; }
-              .footer { margin-top: 30px; font-size: 10px; color: #64748b; text-align: center; }
-            </style>
-          </head>
-          <body>
-            <h1>CashSecuredProfit Portfolio Report</h1>
-            <p>Generated on ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}</p>
-            <table>
-              <thead>
-                <tr>
-                  <th>Ticker</th>
-                  <th>Strike</th>
-                  <th>Stock Price</th>
-                  <th>Premium</th>
-                  <th>Contracts</th>
-                  <th>Collateral</th>
-                  <th>Net Income</th>
-                  <th>Effective Cost</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${rowsHtml}
-              </tbody>
-            </table>
-            <div class="footer">CashSecuredProfit — Options Yield & Wheel Strategy Companion</div>
-          </body>
-        </html>
-      `;
-
-      const { uri } = await Print.printToFileAsync({ html: htmlContent });
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri);
-      } else {
-        Alert.alert('PDF Generated', `File saved to ${uri}`);
-      }
-    } catch (error: any) {
-      Alert.alert('PDF Export Failed', error.message || 'Could not generate PDF report.');
+    const ok = await exportPortfolioPDF(trades, history);
+    if (!ok) {
+      Alert.alert('PDF Export Failed', 'Could not generate PDF report.');
     }
   };
 
@@ -270,28 +167,7 @@ export default function Settings({
         )}
       </View>
 
-      {/* 2. Strategy Guide & FAQ Accordion */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Strategy Guide & FAQ</Text>
-        {FAQ_ITEMS.map((item, idx) => {
-          const isExpanded = expandedFaqIndex === idx;
-          return (
-            <View key={idx} style={styles.faqItem}>
-              <TouchableOpacity
-                style={styles.faqHeader}
-                onPress={() => setExpandedFaqIndex(isExpanded ? null : idx)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.faqQuestion}>{item.q}</Text>
-                {isExpanded ? <ChevronUp size={16} color="#3B82F6" /> : <ChevronDown size={16} color="#94A3B8" />}
-              </TouchableOpacity>
-              {isExpanded && <Text style={styles.faqAnswer}>{item.a}</Text>}
-            </View>
-          );
-        })}
-      </View>
-
-      {/* 3. Data Retention Policy (Custom Snapping Slider) */}
+      {/* 2. Data Retention Policy (Custom Snapping Slider) */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Data Retention Policy</Text>
         <Text style={styles.description}>Automatically prune archived trade history after selected timeframe.</Text>
@@ -418,6 +294,27 @@ export default function Settings({
           </View>
           <ArrowRight size={16} color="#4B5563" />
         </TouchableOpacity>
+      </View>
+
+      {/* 7. App FAQ (Strategy guides live in the Learn tab) */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>App FAQ</Text>
+        {FAQ_ITEMS.map((item, idx) => {
+          const isExpanded = expandedFaqIndex === idx;
+          return (
+            <View key={idx} style={styles.faqItem}>
+              <TouchableOpacity
+                style={styles.faqHeader}
+                onPress={() => setExpandedFaqIndex(isExpanded ? null : idx)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.faqQuestion}>{item.q}</Text>
+                {isExpanded ? <ChevronUp size={16} color="#3B82F6" /> : <ChevronDown size={16} color="#94A3B8" />}
+              </TouchableOpacity>
+              {isExpanded && <Text style={styles.faqAnswer}>{item.a}</Text>}
+            </View>
+          );
+        })}
       </View>
 
       {/* 7. Support & Legal Section */}

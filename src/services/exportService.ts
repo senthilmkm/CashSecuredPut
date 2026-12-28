@@ -3,6 +3,15 @@ import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
 import { CSPTrade } from '../hooks/useAppStorage';
 
+function escapeHtml(value: string): string {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function calculateDaysRemaining(expDate?: string, fallbackDte?: number): number {
   if (!expDate) return fallbackDte || 0;
   const target = new Date(expDate + 'T23:59:59').getTime();
@@ -105,17 +114,37 @@ export async function exportPortfolioPDF(trades: CSPTrade[], history: CSPTrade[]
 
         return `
     <tr>
-      <td style="padding: 8px; border-bottom: 1px solid #ddd; font-weight: bold;">${t.ticker}</td>
+      <td style="padding: 8px; border-bottom: 1px solid #ddd; font-weight: bold;">${escapeHtml(t.ticker)}</td>
       <td style="padding: 8px; border-bottom: 1px solid #ddd;">$${t.strikePrice.toFixed(2)} Put</td>
       <td style="padding: 8px; border-bottom: 1px solid #ddd;">$${t.stockPrice.toFixed(2)}</td>
       <td style="padding: 8px; border-bottom: 1px solid #ddd; color: #10B981; font-weight: bold;">+$${(t.premium * 100 * t.contracts - t.commissions).toFixed(2)}</td>
       <td style="padding: 8px; border-bottom: 1px solid #ddd;">$${effBasis.toFixed(2)}</td>
       <td style="padding: 8px; border-bottom: 1px solid #ddd;">$${(t.strikePrice * 100 * t.contracts).toLocaleString()}</td>
-      <td style="padding: 8px; border-bottom: 1px solid #ddd;">${dteLeft} days (${t.expirationDate})</td>
+      <td style="padding: 8px; border-bottom: 1px solid #ddd;">${dteLeft} days (${escapeHtml(t.expirationDate || '')})</td>
     </tr>
   `;
       }
     )
+    .join('');
+
+  const historyRowsHtml = history
+    .map((t) => {
+      const realizedPrem = t.cumulativePremium !== undefined ? t.cumulativePremium : t.premium;
+      const net = realizedPrem * 100 * t.contracts - t.commissions;
+      const color = net >= 0 ? '#10B981' : '#EF4444';
+      const sign = net >= 0 ? '+' : '-';
+      const closedDate = t.closedAt ? new Date(t.closedAt).toLocaleDateString() : '';
+      return `
+    <tr>
+      <td style="padding: 8px; border-bottom: 1px solid #ddd; font-weight: bold;">${escapeHtml(t.ticker)}</td>
+      <td style="padding: 8px; border-bottom: 1px solid #ddd;">$${t.strikePrice.toFixed(2)} Put</td>
+      <td style="padding: 8px; border-bottom: 1px solid #ddd;">${escapeHtml(t.status || 'closed')}</td>
+      <td style="padding: 8px; border-bottom: 1px solid #ddd; color: ${color}; font-weight: bold;">${sign}$${Math.abs(net).toFixed(2)}</td>
+      <td style="padding: 8px; border-bottom: 1px solid #ddd;">${t.contracts}</td>
+      <td style="padding: 8px; border-bottom: 1px solid #ddd;">${escapeHtml(closedDate)}</td>
+    </tr>
+  `;
+    })
     .join('');
 
   const htmlContent = `
@@ -152,7 +181,7 @@ export async function exportPortfolioPDF(trades: CSPTrade[], history: CSPTrade[]
           </div>
           <div class="stat-box">
             <div class="stat-label">Lifetime Realized Income</div>
-            <div class="stat-val-green">+$${totalIncome.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <div class="stat-val-green">${totalIncome >= 0 ? '+' : '-'}$${Math.abs(totalIncome).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
           </div>
         </div>
 
@@ -173,6 +202,25 @@ export async function exportPortfolioPDF(trades: CSPTrade[], history: CSPTrade[]
             ${tradeRowsHtml || '<tr><td colspan="7" style="padding: 12px; text-align: center;">No active positions</td></tr>'}
           </tbody>
         </table>
+
+        ${history.length > 0 ? `
+        <h2 style="margin-top: 24px;">Closed / Historical Trades (${history.length})</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Ticker</th>
+              <th>Strike</th>
+              <th>Outcome</th>
+              <th>Realized P&amp;L</th>
+              <th>Contracts</th>
+              <th>Closed</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${historyRowsHtml}
+          </tbody>
+        </table>
+        ` : ''}
       </body>
     </html>
   `;

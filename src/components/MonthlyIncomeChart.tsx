@@ -44,9 +44,9 @@ export default function MonthlyIncomeChart({
 
   const pacing = calculateGoalPacing(buckets, annualGoal);
 
-  // Calculate highest income for scaling bar heights
+  // Calculate highest absolute income for scaling bar heights (supports negative months too)
   const maxIncome = Math.max(
-    ...buckets.map((b) => b.netIncome),
+    ...buckets.map((b) => Math.abs(b.netIncome)),
     500 // minimum $500 ceiling for visual aesthetic
   );
 
@@ -58,7 +58,7 @@ export default function MonthlyIncomeChart({
       <View style={styles.headerRow}>
         <View style={styles.titleGroup}>
           <TrendingUp color="#10B981" size={18} style={{ marginRight: 6 }} />
-          <Text style={styles.titleText}>Monthly Income Paycheck</Text>
+          <Text style={styles.titleText}>Monthly Income</Text>
         </View>
 
         {/* 6M vs 12M Range Switcher */}
@@ -122,8 +122,9 @@ export default function MonthlyIncomeChart({
         <View style={[styles.barsContainer, { height: CHART_HEIGHT }]}>
           {buckets.map((b, index) => {
             const isSelected = b.monthKey === selectedBucket?.monthKey;
+            const isNegative = b.netIncome < 0;
             const barHeightPercent = Math.max(
-              b.netIncome > 0 ? (b.netIncome / maxIncome) * 100 : 4,
+              b.netIncome !== 0 ? (Math.abs(b.netIncome) / maxIncome) * 100 : 4,
               4
             );
             const isLockedFreeMonth = !isPremium && index < buckets.length - 2;
@@ -142,20 +143,26 @@ export default function MonthlyIncomeChart({
                 activeOpacity={0.85}
               >
                 {/* Bar Value Tooltip on Selected */}
-                {isSelected && b.netIncome > 0 && (
-                  <View style={styles.activeValueCap}>
-                    <Text style={styles.activeValueText}>${Math.round(b.netIncome)}</Text>
+                {isSelected && b.netIncome !== 0 && (
+                  <View style={[styles.activeValueCap, isNegative && { backgroundColor: '#EF4444' }]}>
+                    <Text style={[styles.activeValueText, isNegative && { color: '#FFF' }]}>
+                      {isNegative ? '-' : ''}${Math.round(Math.abs(b.netIncome))}
+                    </Text>
                   </View>
                 )}
 
                 {/* Vertical Bar Graphic */}
                 <View style={styles.barTrack}>
-                  {b.netIncome > 0 ? (
+                  {b.netIncome !== 0 ? (
                     <LinearGradient
                       colors={
-                        isSelected
-                          ? ['#34D399', '#10B981', '#059669']
-                          : ['#10B981', '#047857']
+                        isNegative
+                          ? isSelected
+                            ? ['#F87171', '#EF4444', '#DC2626']
+                            : ['#EF4444', '#B91C1C']
+                          : isSelected
+                            ? ['#34D399', '#10B981', '#059669']
+                            : ['#10B981', '#047857']
                       }
                       style={[
                         styles.barFill,
@@ -201,7 +208,7 @@ export default function MonthlyIncomeChart({
       <View style={styles.goalSection}>
         <View style={styles.goalTopRow}>
           <TouchableOpacity
-            style={{ flexDirection: 'row', alignItems: 'center' }}
+            style={styles.goalTargetPill}
             onPress={() => {
               if (onUpdateGoal) {
                 const presets = [2500, 5000, 10000, 25000, 50000];
@@ -210,12 +217,13 @@ export default function MonthlyIncomeChart({
                 onUpdateGoal(nextGoal);
               }
             }}
-            activeOpacity={0.7}
+            activeOpacity={0.75}
           >
-            <Target size={14} color="#3B82F6" style={{ marginRight: 6 }} />
+            <Target size={13} color="#3B82F6" style={{ marginRight: 5 }} />
             <Text style={styles.goalTitle}>
-              {new Date().getFullYear()} Target: ${annualGoal.toLocaleString()} ⟳
+              {new Date().getFullYear()} Goal: ${annualGoal.toLocaleString()}
             </Text>
+            <Text style={styles.goalChangeHint}>Change</Text>
           </TouchableOpacity>
           <Text style={styles.goalPercentText}>{pacing.percentOfGoal}%</Text>
         </View>
@@ -233,7 +241,10 @@ export default function MonthlyIncomeChart({
         {/* Pacing Velocity Stats */}
         <View style={styles.goalBottomRow}>
           <Text style={styles.goalSubText}>
-            YTD Realized: <Text style={styles.textGreen}>+${pacing.totalYtd.toFixed(2)}</Text>
+            YTD Realized:{' '}
+            <Text style={pacing.totalYtd >= 0 ? styles.textGreen : styles.textRed}>
+              {pacing.totalYtd >= 0 ? '+' : '-'}${Math.abs(pacing.totalYtd).toFixed(2)}
+            </Text>
           </Text>
           <Text style={styles.goalSubText}>
             Paced for: <Text style={styles.textBlue}>~${pacing.projectedAnnual.toLocaleString()}/yr</Text>
@@ -432,10 +443,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
+  goalTargetPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#161E2E',
+    borderWidth: 1,
+    borderColor: '#334155',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
   goalTitle: {
     fontSize: 12,
     fontWeight: '700',
     color: '#F1F5F9',
+  },
+  goalChangeHint: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#60A5FA',
+    marginLeft: 6,
   },
   goalPercentText: {
     fontSize: 13,
@@ -464,6 +491,10 @@ const styles = StyleSheet.create({
   },
   textGreen: {
     color: '#10B981',
+    fontWeight: '700',
+  },
+  textRed: {
+    color: '#EF4444',
     fontWeight: '700',
   },
   textBlue: {

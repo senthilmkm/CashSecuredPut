@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Dimensions } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, useWindowDimensions } from 'react-native';
 import Svg, { Path, Line, Circle, Rect, Text as SvgText, Defs, LinearGradient as SvgLinearGradient, Stop } from 'react-native-svg';
 import { Sliders, HelpCircle } from 'lucide-react-native';
 
@@ -44,8 +44,8 @@ export default function PayoffChart({
   const simulatedPayoffPerShare = getPayoffPerShare(simulatedStockPrice);
   const simulatedPayoffTotal = simulatedPayoffPerShare * totalShares;
 
-  // SVG Chart Dimensions
-  const screenWidth = Dimensions.get('window').width;
+  // SVG Chart Dimensions (responsive to rotation & split-screen)
+  const { width: screenWidth } = useWindowDimensions();
   const chartWidth = Math.min(screenWidth - 56, 360);
   const chartHeight = 160;
   const paddingX = 35;
@@ -166,8 +166,8 @@ export default function PayoffChart({
             Strike: ${strikePrice.toFixed(1)}
           </SvgText>
 
-          <SvgText x={chartWidth - paddingX + 2} y={getY(premium) + 4} fill="#10B981" fontSize="9" fontWeight="bold" textAnchor="start">
-            +${maxProfitTotal.toFixed(0)}
+          <SvgText x={chartWidth - paddingX} y={Math.max(12, getY(premium) - 6)} fill="#10B981" fontSize="9" fontWeight="bold" textAnchor="end">
+            Max: +${maxProfitTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}
           </SvgText>
         </Svg>
       </View>

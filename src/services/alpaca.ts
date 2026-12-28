@@ -4,6 +4,15 @@ const DATA_API_URL = 'https://data.alpaca.markets';
 const ALPACA_KEY_ID = 'PK_PLACEHOLDER_KEY';
 const ALPACA_SECRET = 'SK_PLACEHOLDER_SECRET';
 
+function hasConfiguredAlpacaKeys(): boolean {
+  return Boolean(
+    ALPACA_KEY_ID &&
+    ALPACA_SECRET &&
+    !ALPACA_KEY_ID.includes('PLACEHOLDER') &&
+    !ALPACA_SECRET.includes('PLACEHOLDER')
+  );
+}
+
 export interface CSPOptionContract {
   symbol: string;
   strike: number;
@@ -32,6 +41,13 @@ export async function fetchStockQuote(symbol: string): Promise<StockQuote> {
   const cleanSymbol = symbol.toUpperCase().trim();
   if (!cleanSymbol) {
     throw new Error('Symbol cannot be empty');
+  }
+
+  if (!hasConfiguredAlpacaKeys()) {
+    return {
+      ...getMockStockQuote(cleanSymbol),
+      isMocked: true,
+    };
   }
 
   try {
@@ -77,6 +93,10 @@ export async function fetchOptionChain(
   stockPrice: number
 ): Promise<CSPOptionContract[]> {
   const cleanSymbol = symbol.toUpperCase().trim();
+
+  if (!hasConfiguredAlpacaKeys()) {
+    return generateMockPutOptionChain(cleanSymbol, stockPrice);
+  }
   
   try {
     const url = `${DATA_API_URL}/v1beta1/options/snapshots/${cleanSymbol}?feed=indicative`;

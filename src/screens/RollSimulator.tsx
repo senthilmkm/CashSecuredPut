@@ -5,11 +5,14 @@ import {
   View,
   TextInput,
   TouchableOpacity,
+  Pressable,
   ScrollView,
   Alert,
   ActivityIndicator,
   Modal,
   Keyboard,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
@@ -24,7 +27,6 @@ import {
   ChevronDown,
   Calendar,
   Check,
-  ArrowLeft,
 } from 'lucide-react-native';
 import { calculateRollCSP, RollSimulationResult } from '../services/cspMath';
 import { getPutOptionChain, CSPOptionContract } from '../services/publicApi';
@@ -36,7 +38,6 @@ interface RollSimulatorProps {
   isPremium: boolean;
   onDismissActiveTrade?: () => void;
   onRollSuccess?: () => void;
-  onBack?: () => void;
 }
 
 export default function RollSimulator({
@@ -46,7 +47,6 @@ export default function RollSimulator({
   isPremium,
   onDismissActiveTrade,
   onRollSuccess,
-  onBack,
 }: RollSimulatorProps) {
 
   const [ticker, setTicker] = useState(initialData?.ticker || 'AAPL');
@@ -375,20 +375,13 @@ export default function RollSimulator({
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-      {/* Back to Portfolio Navigation Button */}
-      {onBack && (
-        <TouchableOpacity
-          style={styles.backNavRow}
-          onPress={onBack}
-          activeOpacity={0.7}
-          hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
-        >
-          <ArrowLeft size={16} color="#10B981" style={{ marginRight: 6 }} />
-          <Text style={styles.backNavText}>Back to Portfolio</Text>
-        </TouchableOpacity>
-      )}
-
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.scrollContent}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+    >
       {/* Slim Header & Active Stock Indicator */}
       <View style={styles.slimHeaderCard}>
 
@@ -413,7 +406,7 @@ export default function RollSimulator({
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               activeOpacity={0.7}
             >
-              <X size={15} color="#A7F3D0" />
+              <Text style={styles.dismissBtnText}>Switch Ticker</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -768,7 +761,7 @@ export default function RollSimulator({
             <View style={styles.standaloneNotice}>
               <Info size={14} color="#60A5FA" style={{ marginRight: 6 }} />
               <Text style={styles.standaloneNoticeText}>
-                Simulation mode. To roll an active portfolio position, tap the 🔄 icon on any trade card in Portfolio.
+                Simulation mode. To roll an active portfolio position, tap Roll on any trade card in Portfolio.
               </Text>
             </View>
           )}
@@ -783,6 +776,7 @@ export default function RollSimulator({
         onRequestClose={() => setShowStrikeDropdown(false)}
       >
         <View style={styles.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowStrikeDropdown(false)} />
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <View>
@@ -808,7 +802,7 @@ export default function RollSimulator({
                 </Text>
               </View>
             ) : (
-              <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator>
+              <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled">
                 {availableStrikes.map((c) => {
                   const isSelected = Math.abs(c.strike - (parseFloat(newStrike) || 0)) < 0.05;
                   const isOtm = c.strike < (initialData?.stockPrice || parseFloat(currentStrike) || 0);
@@ -856,6 +850,7 @@ export default function RollSimulator({
         onRequestClose={() => setShowExpDropdown(false)}
       >
         <View style={styles.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowExpDropdown(false)} />
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <View>
@@ -879,7 +874,7 @@ export default function RollSimulator({
                 </Text>
               </View>
             ) : (
-              <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator>
+              <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled">
                 {uniqueExpirations.map((exp) => {
                   const expTime = new Date(`${exp}T16:00:00Z`).getTime();
                   const dteCalc = Math.max(1, Math.round((expTime - Date.now()) / (1000 * 60 * 60 * 24)));
@@ -908,6 +903,7 @@ export default function RollSimulator({
         </View>
       </Modal>
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -919,19 +915,6 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: 12,
     paddingBottom: 28,
-  },
-  backNavRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-    paddingVertical: 4,
-    paddingHorizontal: 2,
-  },
-  backNavText: {
-    color: '#10B981',
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.2,
   },
   slimHeaderCard: {
     backgroundColor: '#161E2E',
@@ -974,9 +957,19 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   dismissBtnCompact: {
-    padding: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.3)',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  dismissBtnText: {
+    color: '#A7F3D0',
+    fontSize: 11,
+    fontWeight: '700',
   },
   quickTickerBar: {
     flexDirection: 'row',

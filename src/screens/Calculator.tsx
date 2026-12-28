@@ -36,6 +36,7 @@ import PayoffChart from '../components/PayoffChart';
 interface CalculatorProps {
   onSaveTrade: (tradeData: any) => Promise<{ success: boolean; paywallTriggered?: boolean; message?: string }>;
   onOpenRollSim: (tradeData: any) => void;
+  onGoToPortfolio?: () => void;
   onOpenPaywall: () => void;
   isPremium: boolean;
   tradeSlotUsed?: boolean;
@@ -46,6 +47,7 @@ interface CalculatorProps {
 export default function Calculator({
   onSaveTrade,
   onOpenRollSim,
+  onGoToPortfolio,
   onOpenPaywall,
   isPremium,
   tradeSlotUsed = false,
@@ -443,7 +445,16 @@ export default function Calculator({
       } else if (result.message) {
         Alert.alert('Save needs a connection', result.message);
       } else if (result.success) {
-        Alert.alert('Trade Saved!', `${tradeData.ticker} Put option saved to your portfolio.`);
+        Alert.alert(
+          'Trade Saved!',
+          `${tradeData.ticker} Put option saved to your portfolio.`,
+          onGoToPortfolio
+            ? [
+                { text: 'Stay Here', style: 'cancel' },
+                { text: 'View in Portfolio', onPress: onGoToPortfolio },
+              ]
+            : [{ text: 'OK' }]
+        );
       }
     } finally {
       setSavingPosition(false);
@@ -468,22 +479,8 @@ export default function Calculator({
   const offerTrialOrFreeSave = (tradeData: ReturnType<typeof buildTradeData>) => {
     Alert.alert(
       'Save this put?',
-      'Start a 7-day free trial to save this trade and keep adding more.',
+      `Start a 7-day free trial for unlimited saved trades, or use your 1 free trade slot. ${FREE_TIER_COPY.calculatorNote}`,
       [
-        { text: 'Not now', style: 'cancel' },
-        {
-          text: 'Save this one trade free',
-          onPress: () => {
-            Alert.alert(
-              'One free trade',
-              FREE_TIER_COPY.calculatorNote,
-              [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Save this trade', onPress: () => { void saveTradeData(tradeData); } },
-              ]
-            );
-          },
-        },
         {
           text: 'Start 7-Day Free Trial',
           onPress: () => {
@@ -491,6 +488,13 @@ export default function Calculator({
             onOpenPaywall();
           },
         },
+        {
+          text: 'Save 1 Free Trade',
+          onPress: () => {
+            void saveTradeData(tradeData);
+          },
+        },
+        { text: 'Not now', style: 'cancel' },
       ]
     );
   };
@@ -703,27 +707,12 @@ export default function Calculator({
           </View>
         )}
 
-        {!isPremium && metrics && (
-          <View style={styles.trialCtaBlock}>
-            <TouchableOpacity
-              style={styles.trialCtaBtn}
-              onPress={onOpenPaywall}
-              activeOpacity={0.85}
-            >
-              <LinearGradient colors={['#10B981', '#059669']} style={styles.trialCtaGradient}>
-                <Text style={styles.trialCtaText}>See live strikes — 7 days free</Text>
-              </LinearGradient>
-            </TouchableOpacity>
-            <Text style={styles.trialCtaNote}>The put check stays free.</Text>
-          </View>
-        )}
-
         {/* 3. LIVE OPTIONS CHAIN CARD (Front & Center) */}
         <View style={styles.chainCard}>
           <View style={styles.chainHeaderRow}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Text style={styles.cardSectionTitle}>Live put strikes</Text>
-              {optionChain.length > 0 && (
+              {isPremium && optionChain.length > 0 && (
                 <View style={styles.liveBadge}>
                   <Text style={styles.liveBadgeText}>LIVE</Text>
                 </View>
@@ -740,6 +729,7 @@ export default function Calculator({
                     ref={expPillsScrollRef}
                     horizontal
                     showsHorizontalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
                     style={styles.expPillsScroll}
                     contentContainerStyle={styles.expPillsContent}
                     onLayout={(e) => {
@@ -803,6 +793,7 @@ export default function Calculator({
                     ref={chainScrollRef}
                     nestedScrollEnabled
                     showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
                     onLayout={(e) => {
                       chainContainerHeightRef.current = e.nativeEvent.layout.height;
                     }}
@@ -1509,31 +1500,6 @@ const styles = StyleSheet.create({
   expPillTextActive: {
     color: '#10B981',
     fontWeight: '700',
-  },
-  trialCtaBlock: {
-    marginBottom: 12,
-  },
-  trialCtaBtn: {
-    borderRadius: 11,
-    overflow: 'hidden',
-  },
-  trialCtaGradient: {
-    paddingVertical: 14,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  trialCtaText: {
-    color: '#FFF',
-    fontWeight: '800',
-    fontSize: 16,
-  },
-  trialCtaNote: {
-    color: '#94A3B8',
-    fontSize: 12,
-    lineHeight: 16,
-    textAlign: 'center',
-    marginTop: 6,
   },
   paywallOverlay: {
     flexDirection: 'row',

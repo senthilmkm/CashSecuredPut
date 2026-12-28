@@ -10,7 +10,6 @@ import {
   UIManager,
 } from 'react-native';
 import {
-  BookOpen,
   ChevronDown,
   ChevronUp,
   Shield,
@@ -181,18 +180,6 @@ export default function GuideCenter() {
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        
-        {/* HEADER */}
-        <View style={styles.headerCard}>
-          <View style={styles.headerTitleRow}>
-            <BookOpen size={20} color="#10B981" style={{ marginRight: 8 }} />
-            <Text style={styles.headerTitle}>CSP & Wheel Masterclass Guide</Text>
-          </View>
-          <Text style={styles.headerSub}>
-            Interactive strategy modules, probability calculations, rolling rules, and cash management tactics.
-          </Text>
-        </View>
-
         {/* MODULES LIST */}
         {MODULES.map((module) => {
           const isExpanded = expandedId === module.id;
@@ -268,29 +255,6 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: 14,
     paddingBottom: 32,
-  },
-  headerCard: {
-    backgroundColor: '#161E2E',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#1E293B',
-  },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: '900',
-    color: '#F8FAFC',
-  },
-  headerSub: {
-    fontSize: 12,
-    color: '#94A3B8',
-    lineHeight: 17,
   },
   moduleCard: {
     backgroundColor: '#161E2E',

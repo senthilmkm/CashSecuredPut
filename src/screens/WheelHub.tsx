@@ -4,10 +4,13 @@ import {
   Text,
   View,
   TouchableOpacity,
+  Pressable,
   ScrollView,
   TextInput,
   Alert,
   Modal,
+  Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FREE_TIER_COPY } from '../services/freeTierQuota';
@@ -69,7 +72,18 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
   const [modalVisible, setModalVisible] = useState<boolean>(false);
   const [savingWheel, setSavingWheel] = useState(false);
   const pendingTrialWheel = useRef<{ ticker: string; strike: number; premium: number; shares: number; dte: number } | null>(null);
+  const pendingAfterCreateModalRef = useRef<(() => void) | null>(null);
   const [selectedPosition, setSelectedPosition] = useState<WheelPosition | null>(null);
+
+  const closeCreateModalAndRun = (action: () => void) => {
+    if (Platform.OS === 'ios' && modalVisible) {
+      pendingAfterCreateModalRef.current = action;
+      setModalVisible(false);
+    } else {
+      setModalVisible(false);
+      action();
+    }
+  };
 
   // Form states for new Wheel position
   const [newTicker, setNewTicker] = useState('NVDA');
@@ -172,11 +186,7 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
         const claim = await claimWheelSlot();
         if (!claim.ok) {
           if (claim.paywall) {
-            setModalVisible(false);
-            Alert.alert(FREE_TIER_COPY.wheelTitle, FREE_TIER_COPY.wheelBody, [
-              { text: 'Start 7-Day Free Trial', onPress: onOpenPaywall },
-              { text: 'Cancel', style: 'cancel' },
-            ]);
+            closeCreateModalAndRun(onOpenPaywall);
           } else if (claim.message) {
             Alert.alert('Save needs a connection', claim.message);
           }
@@ -195,8 +205,9 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
         coveredCallsSold: [],
       };
       await savePositions([newPos, ...positions]);
-      setModalVisible(false);
-      Alert.alert('Wheel Position Started!', `${draft.ticker} Cash-Secured Put logged in Wheel Suite.`);
+      closeCreateModalAndRun(() => {
+        Alert.alert('Wheel Position Started!', `${draft.ticker} Cash-Secured Put logged in Wheel Suite.`);
+      });
     } finally {
       setSavingWheel(false);
     }
@@ -241,36 +252,28 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
     }
 
     if (wheelUsed) {
-      setModalVisible(false);
-      Alert.alert(FREE_TIER_COPY.wheelTitle, FREE_TIER_COPY.wheelBody, [
-        { text: 'Start 7-Day Free Trial', onPress: onOpenPaywall },
-        { text: 'Cancel', style: 'cancel' },
-      ]);
+      closeCreateModalAndRun(onOpenPaywall);
       return;
     }
 
     Alert.alert(
       'Start this wheel?',
-      'Start a 7-day free trial to save this wheel and keep adding more.',
+      `Start a 7-day free trial for unlimited wheels, or use your 1 free wheel slot. ${FREE_TIER_COPY.wheelBody}`,
       [
-        { text: 'Not now', style: 'cancel' },
-        {
-          text: 'Save this one wheel free',
-          onPress: () => {
-            Alert.alert('One free wheel', FREE_TIER_COPY.wheelBody, [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Save this wheel', onPress: () => { void createWheel(draft, true); } },
-            ]);
-          },
-        },
         {
           text: 'Start 7-Day Free Trial',
           onPress: () => {
             pendingTrialWheel.current = draft;
-            setModalVisible(false);
-            onOpenPaywall();
+            closeCreateModalAndRun(onOpenPaywall);
           },
         },
+        {
+          text: 'Save 1 Free Wheel',
+          onPress: () => {
+            void createWheel(draft, true);
+          },
+        },
+        { text: 'Not now', style: 'cancel' },
       ]
     );
   };
@@ -653,11 +656,7 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
         {activePositions.length > 0 ? (
           activePositions.map((pos) => renderPositionCard(pos))
         ) : (
-          <TouchableOpacity
-            style={styles.emptyCard}
-            activeOpacity={wheelUsed ? 0.85 : 1}
-            onPress={wheelUsed ? onOpenPaywall : undefined}
-          >
+          <View style={styles.emptyCard}>
             <RotateCcw size={36} color="#64748B" style={{ marginBottom: 10 }} />
             <Text style={styles.emptyTitle}>No wheels yet</Text>
             <Text style={styles.emptySub}>
@@ -665,7 +664,16 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
                 ? 'Your free wheel is used. Start a 7-day trial to save another.'
                 : 'Start with a cash-secured put. Assignment and covered calls stay on this wheel.'}
             </Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.emptyCtaBtn}
+              onPress={wheelUsed ? onOpenPaywall : () => setModalVisible(true)}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.emptyCtaText}>
+                {wheelUsed ? 'Start 7-Day Free Trial' : 'Start New Wheel'}
+              </Text>
+            </TouchableOpacity>
+          </View>
         )}
 
         {/* COMPLETED WHEEL ARCHIVE DRAWER */}
@@ -704,8 +712,22 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
       </ScrollView>
 
       {/* MODAL 1: START NEW WHEEL POSITION */}
-      <Modal visible={modalVisible} animationType="slide" transparent>
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setModalVisible(false)}
+        onDismiss={() => {
+          const action = pendingAfterCreateModalRef.current;
+          if (action) {
+            pendingAfterCreateModalRef.current = null;
+            action();
+          }
+        }}
+      >
         <View style={styles.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setModalVisible(false)} />
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ width: '100%' }}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Start New Wheel Strategy</Text>
             
@@ -739,12 +761,20 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
               </TouchableOpacity>
             </View>
           </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
 
       {/* MODAL 2: ADD COVERED CALL */}
-      <Modal visible={ccModalVisible} animationType="slide" transparent>
+      <Modal
+        visible={ccModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setCcModalVisible(false)}
+      >
         <View style={styles.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setCcModalVisible(false)} />
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ width: '100%' }}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Record Covered Call for {selectedPosition?.ticker}</Text>
             
@@ -772,6 +802,7 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
               </TouchableOpacity>
             </View>
           </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </View>
@@ -1166,6 +1197,18 @@ const styles = StyleSheet.create({
     fontSize: 12,
     textAlign: 'center',
     lineHeight: 18,
+  },
+  emptyCtaBtn: {
+    marginTop: 14,
+    backgroundColor: '#10B981',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  emptyCtaText: {
+    color: '#0B0F19',
+    fontSize: 13,
+    fontWeight: '800',
   },
   modalOverlay: {
     flex: 1,
