@@ -10,6 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import Constants from 'expo-constants';
 import {
   Crown,
   HelpCircle,
@@ -369,7 +370,15 @@ export default function Settings({
       </View>
 
       {/* Version Details */}
-      <Text style={styles.versionText}>CashSecuredProfit v1.4.0 (Expo SDK 57)</Text>
+      <Text style={styles.versionText}>
+        {(() => {
+          const appVersion = Constants.nativeAppVersion || Constants.expoConfig?.version || '1.4.0';
+          const buildNum = Constants.nativeBuildVersion || (Platform.OS === 'ios' ? Constants.expoConfig?.ios?.buildNumber : Constants.expoConfig?.android?.versionCode?.toString());
+          return buildNum
+            ? `CashSecuredProfit v${appVersion} (Build ${buildNum})`
+            : `CashSecuredProfit v${appVersion}`;
+        })()}
+      </Text>
     </ScrollView>
   );
 }
