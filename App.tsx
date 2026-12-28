@@ -550,8 +550,12 @@ export default function App() {
         <Onboarding
           visible={(!loading && !hasCompletedOnboarding) || showReplayTour}
           isReplay={showReplayTour}
+          isPremium={hasProAccess}
           selectedGoal={userGoal}
           onSelectGoal={handleSelectUserGoal}
+          onRestored={() => {
+            void refreshPremiumStatus();
+          }}
           onComplete={() => {
             pendingPaywallAfterOnboardingRef.current = false;
             if (!hasCompletedOnboarding) {

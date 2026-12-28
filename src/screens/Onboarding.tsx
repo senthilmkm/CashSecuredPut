@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -13,13 +13,10 @@ import {
 import {
   TrendingUp,
   RotateCcw,
-  Bell,
   ArrowRight,
   ShieldCheck,
   CheckCircle2,
-  Sparkles,
   Percent,
-  Layers,
   Crown,
 } from 'lucide-react-native';
 import { restorePremiumPurchases } from '../services/purchases';
@@ -47,7 +44,9 @@ interface OnboardingProps {
   visible: boolean;
   onComplete: () => void;
   onOpenPaywall: () => void;
+  onRestored?: () => void;
   isReplay?: boolean;
+  isPremium?: boolean;
   selectedGoal?: UserGoal | null;
   onSelectGoal?: (goal: UserGoal) => void;
 }
@@ -56,12 +55,21 @@ export default function Onboarding({
   visible,
   onComplete,
   onOpenPaywall,
+  onRestored,
   isReplay = false,
+  isPremium = false,
   selectedGoal = null,
   onSelectGoal,
 }: OnboardingProps) {
   const [currentSlide, setCurrentSlide] = useState<number>(0);
   const [isRestoring, setIsRestoring] = useState<boolean>(false);
+
+  // Always start on Slide 0 whenever onboarding or replay tour opens
+  useEffect(() => {
+    if (visible) {
+      setCurrentSlide(0);
+    }
+  }, [visible]);
 
   if (!visible) return null;
 
@@ -78,7 +86,7 @@ export default function Onboarding({
       setIsRestoring(true);
       const isRestored = await restorePremiumPurchases();
       if (isRestored) {
-
+        onRestored?.();
         Alert.alert('Purchases Restored', 'Your Pro subscription has been successfully restored!', [
           { text: 'OK', onPress: onComplete },
         ]);
@@ -103,12 +111,12 @@ export default function Onboarding({
           </View>
 
           <TouchableOpacity
-            onPress={isReplay ? onComplete : onOpenPaywall}
+            onPress={isReplay || isPremium ? onComplete : onOpenPaywall}
             activeOpacity={0.7}
             hitSlop={{ top: 12, bottom: 12, left: 14, right: 14 }}
             style={styles.skipButton}
           >
-            <Text style={styles.skipText}>{isReplay ? 'Close' : 'Skip'}</Text>
+            <Text style={styles.skipText}>{isReplay || isPremium ? 'Close' : 'Skip'}</Text>
           </TouchableOpacity>
         </View>
 
@@ -272,16 +280,22 @@ export default function Onboarding({
 
         {/* Bottom Navigation & Action Controls */}
         <View style={styles.footer}>
-          {/* Dot Indicators */}
+          {/* Tappable Dot Indicators (allows jumping back to earlier slides) */}
           <View style={styles.dotsRow}>
             {[0, 1, 2].map((idx) => (
-              <View
+              <TouchableOpacity
                 key={idx}
-                style={[
-                  styles.dot,
-                  currentSlide === idx ? styles.dotActive : styles.dotInactive,
-                ]}
-              />
+                onPress={() => setCurrentSlide(idx)}
+                hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                activeOpacity={0.7}
+              >
+                <View
+                  style={[
+                    styles.dot,
+                    currentSlide === idx ? styles.dotActive : styles.dotInactive,
+                  ]}
+                />
+              </TouchableOpacity>
             ))}
           </View>
 
@@ -294,6 +308,14 @@ export default function Onboarding({
             >
               <Text style={styles.primaryButtonText}>Next</Text>
               <ArrowRight color="#0B0F19" size={18} style={{ marginLeft: 6 }} />
+            </TouchableOpacity>
+          ) : isPremium ? (
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={onComplete}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.primaryButtonText}>Done</Text>
             </TouchableOpacity>
           ) : (
             <View style={styles.finalActions}>
