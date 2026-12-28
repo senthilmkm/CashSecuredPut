@@ -603,7 +603,32 @@ export function runCSPMathTests() {
   const holidaySession = getMarketSessionStatus(new Date('2026-07-04T16:00:00Z'));
   assert(holidaySession.isOpen === false, 'July 4th evaluates as Closed holiday');
 
-  // 6. Current runtime invocation returns valid non-null object
+  // 6. Midnight ET (12:30 AM EDT on Wednesday = 04:30 UTC) must be pre_market, not after_hours
+  const midnightSession = getMarketSessionStatus(new Date('2026-03-18T04:30:00Z'));
+  assert(midnightSession.isOpen === false, 'Wednesday 12:30 AM ET evaluates as Closed');
+  assert(midnightSession.status === 'pre_market', 'Wednesday 12:30 AM ET is pre_market (not hour 24 after_hours)');
+
+  // 7. Extreme 1-DTE high-yield APY never overflows to Infinity or NaN
+  const extremeShortDte = calculateCSPMetrics({
+    stockPrice: 100,
+    strikePrice: 95,
+    premium: 15,
+    contracts: 1,
+    dte: 1,
+  });
+  assert(Number.isFinite(extremeShortDte.annualizedApy), '1-DTE high-ROC APY stays finite (no Infinity overflow)');
+
+  // 8. calculateRollCSP sanitizes NaN inputs safely
+  const nanRoll = calculateRollCSP({
+    currentStrike: NaN,
+    currentContracts: NaN,
+    closeCostPerContract: NaN,
+    newStrike: NaN,
+    newPremiumPerContract: NaN,
+  });
+  assert(!Number.isNaN(nanRoll.netCreditOrDebit) && !Number.isNaN(nanRoll.newEffectiveCostBasis), 'Roll math never produces NaN');
+
+  // 9. Current runtime invocation returns valid non-null object
   const currentSession = getMarketSessionStatus();
   assert(typeof currentSession.isOpen === 'boolean', 'Current runtime session returns boolean isOpen');
   assert(currentSession.label.length > 0, 'Current runtime session returns descriptive label');

@@ -90,10 +90,11 @@ export function calculateCSPMetrics(params: {
   // 4. Annualized APR & APY
   const annualizedApr = returnOnCapitalPercent * (365 / validDte);
   
-  // Compounded APY
+  // Compounded APY (clamped so short-DTE high-yield trades never overflow to Infinity)
   const aprFraction = returnOnCapitalPercent / 100;
   const periodsPerYear = 365 / validDte;
-  const annualizedApy = (1 + aprFraction > 0) ? (Math.pow(1 + aprFraction, periodsPerYear) - 1) * 100 : 0;
+  const rawApy = (1 + aprFraction > 0) ? (Math.pow(1 + aprFraction, periodsPerYear) - 1) * 100 : 0;
+  const annualizedApy = Number.isFinite(rawApy) ? Math.min(9999.99, Math.max(0, rawApy)) : Math.min(9999.99, annualizedApr);
 
   // 5. Safety Cushion (Distance from current stock price to strike)
   // Positive % means stock is above strike (OTM - Safe)
@@ -240,21 +241,26 @@ export function calculateRollCSP(params: {
     originalPremiumPerShare = 0,
   } = params;
 
-  const validCurrentContracts = Math.max(0, currentContracts);
-  const validNewContracts = Math.max(0, newContracts);
+  const validCurrentStrike = Number.isFinite(currentStrike) ? Math.max(0, currentStrike) : 0;
+  const validNewStrike = Number.isFinite(newStrike) ? Math.max(0, newStrike) : 0;
+  const validCloseCost = Number.isFinite(closeCostPerContract) ? Math.max(0, closeCostPerContract) : 0;
+  const validNewPrem = Number.isFinite(newPremiumPerContract) ? Math.max(0, newPremiumPerContract) : 0;
+  const validOrigPrem = Number.isFinite(originalPremiumPerShare) ? Math.max(0, originalPremiumPerShare) : 0;
+  const validCurrentContracts = Number.isFinite(currentContracts) ? Math.max(0, currentContracts) : 0;
+  const validNewContracts = Number.isFinite(newContracts) ? Math.max(0, newContracts) : 0;
 
-  const closeDebitTotal = closeCostPerContract * 100 * validCurrentContracts;
-  const newCreditTotal = newPremiumPerContract * 100 * validNewContracts;
+  const closeDebitTotal = validCloseCost * 100 * validCurrentContracts;
+  const newCreditTotal = validNewPrem * 100 * validNewContracts;
   const netCreditOrDebit = newCreditTotal - closeDebitTotal;
 
-  const currentCollateral = currentStrike * 100 * validCurrentContracts;
-  const newCollateralRequired = newStrike * 100 * validNewContracts;
+  const currentCollateral = validCurrentStrike * 100 * validCurrentContracts;
+  const newCollateralRequired = validNewStrike * 100 * validNewContracts;
   const collateralDifference = newCollateralRequired - currentCollateral;
 
   // New effective cost basis = New Strike - (Original Premium + New Premium - Close Cost)
-  const netRollCreditPerShare = newPremiumPerContract - closeCostPerContract;
-  const totalCumulativePremium = Math.max(0, (originalPremiumPerShare || 0) + netRollCreditPerShare);
-  const newEffectiveCostBasis = Math.max(0, newStrike - totalCumulativePremium);
+  const netRollCreditPerShare = validNewPrem - validCloseCost;
+  const totalCumulativePremium = Math.max(0, validOrigPrem + netRollCreditPerShare);
+  const newEffectiveCostBasis = Math.max(0, validNewStrike - totalCumulativePremium);
 
   return {
     closeDebitTotal: parseFloat(closeDebitTotal.toFixed(2)),

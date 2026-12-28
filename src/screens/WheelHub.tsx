@@ -73,6 +73,7 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
   const [savingWheel, setSavingWheel] = useState(false);
   const pendingTrialWheel = useRef<{ ticker: string; strike: number; premium: number; shares: number; dte: number } | null>(null);
   const pendingAfterCreateModalRef = useRef<(() => void) | null>(null);
+  const pendingAfterCcModalRef = useRef<(() => void) | null>(null);
   const [selectedPosition, setSelectedPosition] = useState<WheelPosition | null>(null);
 
   const closeCreateModalAndRun = (action: () => void) => {
@@ -81,6 +82,16 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
       setModalVisible(false);
     } else {
       setModalVisible(false);
+      action();
+    }
+  };
+
+  const closeCcModalAndRun = (action: () => void) => {
+    if (Platform.OS === 'ios' && ccModalVisible) {
+      pendingAfterCcModalRef.current = action;
+      setCcModalVisible(false);
+    } else {
+      setCcModalVisible(false);
       action();
     }
   };
@@ -291,7 +302,7 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
       return p;
     });
     await savePositions(updated);
-    Alert.alert('Stock Assigned!', `${pos.ticker} Put assigned. You now hold 100 shares. Next step: Sell Covered Calls!`);
+    Alert.alert('Stock Assigned!', `${pos.ticker} Put assigned. You now hold ${pos.shares} shares. Next step: Sell Covered Calls!`);
   };
 
   const handleAddCoveredCall = async () => {
@@ -324,11 +335,13 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
       return p;
     });
 
+    const tickerForAlert = selectedPosition.ticker;
     await savePositions(updated);
-    setCcModalVisible(false);
     setCcStrike('');
     setCcPremium('');
-    Alert.alert('Covered Call Added!', `Sold \$${strike} Covered Call on ${selectedPosition.ticker} for +\$${prem}/sh credit.`);
+    closeCcModalAndRun(() => {
+      Alert.alert('Covered Call Added!', `Sold $${strike} Covered Call on ${tickerForAlert} for +$${prem}/sh credit.`);
+    });
   };
 
   const handleDeletePosition = (id: string) => {
@@ -771,6 +784,13 @@ export default function WheelHub({ onOpenPaywall, isPremium, wheelUsed = false, 
         animationType="slide"
         transparent
         onRequestClose={() => setCcModalVisible(false)}
+        onDismiss={() => {
+          const action = pendingAfterCcModalRef.current;
+          if (action) {
+            pendingAfterCcModalRef.current = null;
+            action();
+          }
+        }}
       >
         <View style={styles.modalOverlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setCcModalVisible(false)} />

@@ -33,7 +33,8 @@ export function getMarketSessionStatus(dateOverride?: Date): MarketSessionStatus
   const weekday = getPart('weekday'); // 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'
   const month = parseInt(getPart('month'), 10);
   const day = parseInt(getPart('day'), 10);
-  const hour = parseInt(getPart('hour'), 10);
+  const rawHour = parseInt(getPart('hour'), 10);
+  const hour = rawHour === 24 ? 0 : rawHour; // Normalize midnight "24" from hour12: false
   const minute = parseInt(getPart('minute'), 10);
 
   // 1. Weekend Check (Saturday or Sunday)

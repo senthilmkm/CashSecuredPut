@@ -13,10 +13,25 @@ function escapeHtml(value: string): string {
 }
 
 export function calculateDaysRemaining(expDate?: string, fallbackDte?: number): number {
-  if (!expDate) return fallbackDte || 0;
-  const target = new Date(expDate + 'T23:59:59').getTime();
-  const diff = target - Date.now();
-  return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
+  const safeFallback = Math.max(0, Number.isFinite(fallbackDte) ? Math.round(fallbackDte!) : 0);
+  if (!expDate || typeof expDate !== 'string') return safeFallback;
+
+  const trimmed = expDate.trim();
+  const ymdMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (ymdMatch) {
+    const year = parseInt(ymdMatch[1], 10);
+    const month = parseInt(ymdMatch[2], 10);
+    const day = parseInt(ymdMatch[3], 10);
+    const now = new Date();
+    const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const expMidnight = new Date(year, month - 1, day).getTime();
+    if (isNaN(expMidnight)) return safeFallback;
+    return Math.max(0, Math.round((expMidnight - todayMidnight) / (1000 * 60 * 60 * 24)));
+  }
+
+  const parsed = new Date(trimmed).getTime();
+  if (isNaN(parsed)) return safeFallback;
+  return Math.max(0, Math.ceil((parsed - Date.now()) / (1000 * 60 * 60 * 24)));
 }
 
 /**
