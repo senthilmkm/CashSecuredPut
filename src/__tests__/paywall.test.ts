@@ -2,6 +2,8 @@ import {
   extractTrialInfo,
   formatAnnualMonthlyEquivalent,
   buildTrialTimeline,
+  getGoalPaywallCopy,
+  buildTeaserStrikes,
 } from '../services/paywallUtils';
 
 let passed = 0;
@@ -59,6 +61,21 @@ export function runPaywallTests() {
   assert(timeline[1].dayLabel === 'Day 5', 'Step 2 reminds on Day 5 for a 7-day trial');
   assert(timeline[2].dayLabel === 'Day 7', 'Step 3 converts on Day 7');
   assert(timeline[2].subtitle.includes('$39.99/year'), 'Step 3 includes exact renewal price');
+
+  const incomeCopy = getGoalPaywallCopy('monthly_income', 7, true);
+  assert(incomeCopy.headline.includes('Monthly Put Income'), 'Monthly income goal personalizes headline');
+  const discountCopy = getGoalPaywallCopy('buy_discount', 7, true);
+  assert(discountCopy.headline.includes('Discount'), 'Buy discount goal personalizes headline');
+  const wheelCopy = getGoalPaywallCopy('wheel_tracker', 7, true);
+  assert(wheelCopy.headline.includes('Wheel'), 'Wheel goal personalizes headline');
+  const defaultCopy = getGoalPaywallCopy(null, 7, false);
+  assert(!defaultCopy.subtitle.includes('7 days free'), 'Default non-trial copy omits free trial promise');
+
+  const teaser = buildTeaserStrikes(220);
+  assert(teaser.length === 3, 'Teaser generates 3 strike rows');
+  assert(teaser[0].isPreview === true, 'First teaser strike is visible preview');
+  assert(teaser[1].isPreview === false && teaser[2].isPreview === false, 'Lower teaser strikes are blurred');
+  assert(teaser[0].strike < 220 && teaser[1].strike < teaser[0].strike, 'Teaser strikes step down OTM');
 
   console.log(`\nPaywall Tests: ${passed} passed, ${failed} failed.`);
   if (failed > 0) {

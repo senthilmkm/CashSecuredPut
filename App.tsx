@@ -26,6 +26,9 @@ import Settings from './src/screens/Settings';
 import Subscription from './src/screens/Subscription';
 import Onboarding from './src/screens/Onboarding';
 import { FREE_TIER_COPY } from './src/services/freeTierQuota';
+import { UserGoal } from './src/services/paywallUtils';
+
+const STORAGE_KEY_USER_GOAL = '@CashSecuredProfit:user_goal';
 
 // Display expiration alert notifications clearly even if triggered while the app is open
 Notifications.setNotificationHandler({
@@ -57,6 +60,22 @@ export default function App() {
   const cancelTrialWheelRef = useRef<(() => void) | null>(null);
   const [showReplayTour, setShowReplayTour] = useState<boolean>(false);
   const [activeRollData, setActiveRollData] = useState<any>(null);
+  const [userGoal, setUserGoal] = useState<UserGoal | null>(null);
+
+  useEffect(() => {
+    AsyncStorage.getItem(STORAGE_KEY_USER_GOAL)
+      .then((saved) => {
+        if (saved === 'monthly_income' || saved === 'buy_discount' || saved === 'wheel_tracker') {
+          setUserGoal(saved);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const handleSelectUserGoal = (goal: UserGoal) => {
+    setUserGoal(goal);
+    AsyncStorage.setItem(STORAGE_KEY_USER_GOAL, goal).catch(() => undefined);
+  };
 
   const handleClosePaywall = () => {
     setShowPaywall(false);
@@ -531,6 +550,8 @@ export default function App() {
         <Onboarding
           visible={(!loading && !hasCompletedOnboarding) || showReplayTour}
           isReplay={showReplayTour}
+          selectedGoal={userGoal}
+          onSelectGoal={handleSelectUserGoal}
           onComplete={() => {
             pendingPaywallAfterOnboardingRef.current = false;
             if (!hasCompletedOnboarding) {
@@ -561,6 +582,7 @@ export default function App() {
         onRequestClose={handleClosePaywall}
       >
         <Subscription
+          userGoal={userGoal}
           onClose={handleClosePaywall}
           onSuccess={() => {
             paywallSucceededRef.current = true;

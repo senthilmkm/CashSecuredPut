@@ -36,14 +36,17 @@ import {
 import {
   buildTrialTimeline,
   formatAnnualMonthlyEquivalent,
+  getGoalPaywallCopy,
+  UserGoal,
 } from '../services/paywallUtils';
 
 interface SubscriptionProps {
   onClose: () => void;
   onSuccess: () => void;
+  userGoal?: UserGoal | null;
 }
 
-export default function Subscription({ onClose, onSuccess }: SubscriptionProps) {
+export default function Subscription({ onClose, onSuccess, userGoal = null }: SubscriptionProps) {
   const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'annual'>('annual');
   const [loading, setLoading] = useState(false);
   const [plans, setPlans] = useState<AvailablePlans>({
@@ -162,6 +165,8 @@ export default function Subscription({ onClose, onSuccess }: SubscriptionProps) 
     selectedPlan === 'annual' ? 'year' : 'month'
   );
 
+  const goalCopy = getGoalPaywallCopy(userGoal, activeTrialDays, activeHasTrial);
+
   const ctaLabel = activeHasTrial
     ? `Start ${activeTrialDays}-Day Free Trial`
     : selectedPlan === 'annual'
@@ -211,12 +216,8 @@ export default function Subscription({ onClose, onSuccess }: SubscriptionProps) 
             )}
           </View>
 
-          <Text style={styles.heroTitle}>Unlock CashSecuredProfit Pro</Text>
-          <Text style={styles.heroSubtitle}>
-            {activeHasTrial
-              ? `Try every Pro tool free for ${activeTrialDays} days. Cancel anytime in Apple ID.`
-              : 'Live put strikes, unlimited trades & wheels, roll simulator, and expiration alerts.'}
-          </Text>
+          <Text style={styles.heroTitle}>{goalCopy.headline}</Text>
+          <Text style={styles.heroSubtitle}>{goalCopy.subtitle}</Text>
         </View>
 
         {/* 3-Step Trial Trust Timeline (when trial-eligible) */}

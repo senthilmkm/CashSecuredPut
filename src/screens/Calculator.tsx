@@ -13,6 +13,7 @@ import {
   Keyboard,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Search,
   Plus,
@@ -23,6 +24,8 @@ import {
   ChevronDown,
   ChevronUp,
   AlertTriangle,
+  Lock,
+  X,
 } from 'lucide-react-native';
 import { calculateCSPMetrics, CSPTradeMetrics } from '../services/cspMath';
 import { cspDecisionLine, cspScoreLabel } from '../services/cspDisplay';
@@ -30,7 +33,10 @@ import { getMarketQuote, getPutOptionChain, CSPOptionContract } from '../service
 import { FREE_TIER_COPY } from '../services/freeTierQuota';
 import { checkEarningsRisk, EarningsRiskResult } from '../services/earningsService';
 import { getMarketSessionStatus } from '../services/marketHours';
+import { buildTeaserStrikes } from '../services/paywallUtils';
 import PayoffChart from '../components/PayoffChart';
+
+const POST_QUOTE_TRIAL_SHOWN_KEY = '@CashSecuredProfit:post_quote_trial_shown';
 
 
 interface CalculatorProps {
@@ -65,6 +71,26 @@ export default function Calculator({
 
   const [fetchingQuote, setFetchingQuote] = useState(false);
   const [isSyncingDte, setIsSyncingDte] = useState(false);
+  const [postQuotePromptTicker, setPostQuotePromptTicker] = useState<string | null>(null);
+  const postQuotePromptCheckedRef = useRef(false);
+  const postQuotePromptShownRef = useRef(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem(POST_QUOTE_TRIAL_SHOWN_KEY)
+      .then((val) => {
+        postQuotePromptShownRef.current = val === 'true';
+        postQuotePromptCheckedRef.current = true;
+      })
+      .catch(() => {
+        postQuotePromptCheckedRef.current = true;
+      });
+  }, []);
+
+  const dismissPostQuotePrompt = () => {
+    setPostQuotePromptTicker(null);
+    postQuotePromptShownRef.current = true;
+    AsyncStorage.setItem(POST_QUOTE_TRIAL_SHOWN_KEY, 'true').catch(() => undefined);
+  };
   const [isSimulatedData, setIsSimulatedData] = useState(false);
   const [earningsRisk, setEarningsRisk] = useState<EarningsRiskResult>({ hasEarningsRisk: false });
   const [showAdvancedChart, setShowAdvancedChart] = useState(false);
@@ -214,10 +240,10 @@ export default function Calculator({
 
   // Refetch once premium status is known so a Pro user still gets the chain after launch.
   useEffect(() => {
-    handleFetchQuote();
+    handleFetchQuote(undefined, false);
   }, [isPremium]);
 
-  const handleFetchQuote = async (symbolOverride?: string) => {
+  const handleFetchQuote = async (symbolOverride?: string, userInitiated = true) => {
     Keyboard.dismiss();
     const cleanSymbol = (typeof symbolOverride === 'string' ? symbolOverride : ticker).trim().toUpperCase();
     if (!cleanSymbol) {
@@ -238,6 +264,11 @@ export default function Calculator({
         setIsSimulatedData(!!quote?.isMocked);
         const manualDte = parseInt(dte, 10) || 30;
         setEarningsRisk(checkEarningsRisk(cleanSymbol, manualDte));
+        if (userInitiated && postQuotePromptCheckedRef.current && !postQuotePromptShownRef.current) {
+          postQuotePromptShownRef.current = true;
+          setPostQuotePromptTicker(cleanSymbol);
+          AsyncStorage.setItem(POST_QUOTE_TRIAL_SHOWN_KEY, 'true').catch(() => undefined);
+        }
         return;
       }
 
@@ -606,6 +637,39 @@ export default function Calculator({
         </View>
 
 
+        {/* POST-FIRST-QUOTE ONE-TIME TRIAL PROMPT */}
+        {!isPremium && postQuotePromptTicker && (
+          <View style={styles.postQuoteCard}>
+            <View style={styles.postQuoteHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                <Sparkles size={15} color="#10B981" style={{ marginRight: 6 }} />
+                <Text style={styles.postQuoteTitle}>
+                  Checking {postQuotePromptTicker}? Unlock live strikes free
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={dismissPostQuotePrompt}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <X size={16} color="#94A3B8" />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.postQuoteBody}>
+              See real bid/ask puts, run roll simulations, and get expiration alerts for 7 days at $0.
+            </Text>
+            <TouchableOpacity
+              style={styles.postQuoteCta}
+              onPress={() => {
+                dismissPostQuotePrompt();
+                onOpenPaywall();
+              }}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.postQuoteCtaText}>Start 7-Day Free Trial</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* SIMULATED / MOCK DATA WARNING BANNER */}
         {isSimulatedData && (
           <View style={styles.simulatedBanner}>
@@ -840,13 +904,38 @@ export default function Calculator({
               <ActivityIndicator color="#10B981" style={{ margin: 12 }} />
             )
           ) : (
-            <TouchableOpacity style={styles.paywallOverlay} onPress={onOpenPaywall} activeOpacity={0.85}>
-              <Sparkles size={20} color="#F59E0B" style={{ marginRight: 8 }} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.paywallText}>Live strikes</Text>
-                <Text style={styles.paywallSubtext}>Included with the 7-day trial.</Text>
-              </View>
-            </TouchableOpacity>
+            <View style={styles.teaserContainer}>
+              {buildTeaserStrikes(parseFloat(stockPrice) || 150).map((row) => (
+                <TouchableOpacity
+                  key={row.strike}
+                  style={[styles.teaserRow, !row.isPreview && styles.teaserRowBlurred]}
+                  onPress={onOpenPaywall}
+                  activeOpacity={0.85}
+                >
+                  <View style={{ flex: 1.1 }}>
+                    <Text style={styles.teaserStrike}>
+                      {row.isPreview ? `$${row.strike.toFixed(2)} Put` : '$•••.•• Put'}
+                    </Text>
+                    <Text style={styles.teaserMeta}>
+                      {row.isPreview ? `~${row.otmPercent}% OTM · Preview` : `~${row.otmPercent}% OTM · Live chain`}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={styles.teaserPrem}>
+                      {row.isPreview ? `+$${row.estPremium.toFixed(2)}/sh` : '+$•.••/sh'}
+                    </Text>
+                    {!row.isPreview && <Lock size={11} color="#64748B" style={{ marginTop: 2 }} />}
+                  </View>
+                </TouchableOpacity>
+              ))}
+
+              <TouchableOpacity style={styles.teaserUnlockBtn} onPress={onOpenPaywall} activeOpacity={0.85}>
+                <LinearGradient colors={['#10B981', '#059669']} style={styles.teaserUnlockGradient}>
+                  <Sparkles size={15} color="#FFF" style={{ marginRight: 6 }} />
+                  <Text style={styles.teaserUnlockText}>Unlock live put strikes — 7 days free</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
           )}
         </View>
 
@@ -1500,6 +1589,94 @@ const styles = StyleSheet.create({
   expPillTextActive: {
     color: '#10B981',
     fontWeight: '700',
+  },
+  postQuoteCard: {
+    backgroundColor: '#0F291E',
+    borderRadius: 14,
+    padding: 13,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.45)',
+  },
+  postQuoteHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  postQuoteTitle: {
+    color: '#F8FAFC',
+    fontSize: 13,
+    fontWeight: '800',
+    flex: 1,
+    marginRight: 8,
+  },
+  postQuoteBody: {
+    color: '#A7F3D0',
+    fontSize: 12,
+    lineHeight: 16,
+    marginBottom: 10,
+  },
+  postQuoteCta: {
+    backgroundColor: '#10B981',
+    borderRadius: 10,
+    paddingVertical: 9,
+    alignItems: 'center',
+  },
+  postQuoteCtaText: {
+    color: '#0B0F19',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  teaserContainer: {
+    marginTop: 4,
+  },
+  teaserRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#0B0F19',
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+  },
+  teaserRowBlurred: {
+    opacity: 0.35,
+  },
+  teaserStrike: {
+    color: '#F1F5F9',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  teaserMeta: {
+    color: '#64748B',
+    fontSize: 11,
+    marginTop: 1,
+  },
+  teaserPrem: {
+    color: '#10B981',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  teaserUnlockBtn: {
+    borderRadius: 10,
+    overflow: 'hidden',
+    marginTop: 4,
+  },
+  teaserUnlockGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+  },
+  teaserUnlockText: {
+    color: '#FFF',
+    fontSize: 13,
+    fontWeight: '800',
   },
   paywallOverlay: {
     flexDirection: 'row',

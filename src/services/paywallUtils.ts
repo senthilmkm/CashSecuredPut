@@ -1,3 +1,83 @@
+export type UserGoal = 'monthly_income' | 'buy_discount' | 'wheel_tracker';
+
+export interface GoalPaywallCopy {
+  headline: string;
+  subtitle: string;
+}
+
+export interface TeaserStrikeRow {
+  strike: number;
+  otmPercent: number;
+  estPremium: number;
+  isPreview: boolean;
+}
+
+export function getGoalPaywallCopy(
+  goal: UserGoal | null | undefined,
+  trialDays = 7,
+  hasFreeTrial = true
+): GoalPaywallCopy {
+  const days = Math.max(1, trialDays || 7);
+
+  if (goal === 'monthly_income') {
+    return {
+      headline: 'Turn Cash Into Monthly Put Income',
+      subtitle: hasFreeTrial
+        ? `Try ${days} days free. Spot higher-yield live strikes, track monthly income, and get expiration alerts.`
+        : 'Spot higher-yield live strikes, track monthly income, and get expiration alerts.',
+    };
+  }
+
+  if (goal === 'buy_discount') {
+    return {
+      headline: 'Buy Great Stocks at a Discount',
+      subtitle: hasFreeTrial
+        ? `Try ${days} days free. Compare live put strikes, breakevens, and expiration reminders before you sell.`
+        : 'Compare live put strikes, breakevens, and expiration reminders before you sell.',
+    };
+  }
+
+  if (goal === 'wheel_tracker') {
+    return {
+      headline: 'Run the Full Wheel Without Guesswork',
+      subtitle: hasFreeTrial
+        ? `Try ${days} days free. Track unlimited puts, assigned shares, covered calls, and roll simulations.`
+        : 'Track unlimited puts, assigned shares, covered calls, and roll simulations.',
+    };
+  }
+
+  return {
+    headline: 'Unlock CashSecuredProfit Pro',
+    subtitle: hasFreeTrial
+      ? `Try every Pro tool free for ${days} days. Cancel anytime in Apple ID.`
+      : 'Live put strikes, unlimited trades & wheels, roll simulator, and expiration alerts.',
+  };
+}
+
+/**
+ * Generates 3 realistic OTM put strike teaser rows around the current stock price
+ * so free users can preview the live chain layout before starting a trial.
+ */
+export function buildTeaserStrikes(stockPrice: number): TeaserStrikeRow[] {
+  const basePrice = Number.isFinite(stockPrice) && stockPrice > 1 ? stockPrice : 150;
+  const step = basePrice >= 200 ? 5 : basePrice >= 50 ? 2.5 : 1;
+  const offsets = [0.05, 0.08, 0.11];
+
+  return offsets.map((otm, idx) => {
+    const rawStrike = basePrice * (1 - otm);
+    const strike = Math.max(1, Math.round(rawStrike / step) * step);
+    const actualOtm = Math.max(1, Math.round(((basePrice - strike) / basePrice) * 100));
+    const yieldPct = Math.max(0.008, 0.022 - idx * 0.005);
+    const estPremium = parseFloat((strike * yieldPct).toFixed(2));
+    return {
+      strike,
+      otmPercent: actualOtm,
+      estPremium,
+      isPreview: idx === 0,
+    };
+  });
+}
+
 export interface IntroPriceLike {
   price: number;
   periodNumberOfUnits?: number;

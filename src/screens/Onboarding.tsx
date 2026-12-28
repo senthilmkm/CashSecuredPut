@@ -23,13 +23,33 @@ import {
   Crown,
 } from 'lucide-react-native';
 import { restorePremiumPurchases } from '../services/purchases';
+import { UserGoal } from '../services/paywallUtils';
 
+const GOAL_OPTIONS: { id: UserGoal; title: string; desc: string }[] = [
+  {
+    id: 'monthly_income',
+    title: 'Generate monthly income',
+    desc: 'Collect steady put premiums every month',
+  },
+  {
+    id: 'buy_discount',
+    title: 'Buy stocks at a discount',
+    desc: 'Get paid while waiting for your target entry price',
+  },
+  {
+    id: 'wheel_tracker',
+    title: 'Run the full Wheel',
+    desc: 'Track puts, assigned shares, and covered calls',
+  },
+];
 
 interface OnboardingProps {
   visible: boolean;
   onComplete: () => void;
   onOpenPaywall: () => void;
   isReplay?: boolean;
+  selectedGoal?: UserGoal | null;
+  onSelectGoal?: (goal: UserGoal) => void;
 }
 
 export default function Onboarding({
@@ -37,6 +57,8 @@ export default function Onboarding({
   onComplete,
   onOpenPaywall,
   isReplay = false,
+  selectedGoal = null,
+  onSelectGoal,
 }: OnboardingProps) {
   const [currentSlide, setCurrentSlide] = useState<number>(0);
   const [isRestoring, setIsRestoring] = useState<boolean>(false);
@@ -205,41 +227,44 @@ export default function Onboarding({
             </View>
           )}
 
-          {/* SLIDE 2: Capital Protection & Alerts */}
+          {/* SLIDE 2: 1-Tap Goal Personalization & 7-Day Trial */}
           {currentSlide === 2 && (
             <View style={styles.slideContainer}>
               <View style={styles.badgeRow}>
                 <View style={[styles.pillBadge, { backgroundColor: 'rgba(245, 158, 11, 0.15)' }]}>
                   <ShieldCheck color="#F59E0B" size={13} style={{ marginRight: 5 }} />
-                  <Text style={[styles.pillText, { color: '#F59E0B' }]}>7-DAY TRIAL</Text>
+                  <Text style={[styles.pillText, { color: '#F59E0B' }]}>PERSONALIZE YOUR SETUP</Text>
                 </View>
               </View>
 
-              <Text style={styles.title}>Live Strikes, Alerts, and Rolls</Text>
+              <Text style={styles.title}>What is Your Main Goal?</Text>
               <Text style={styles.subtitle}>
-                Live put strikes, expiration alerts, and the roll simulator are included with the 7-day Pro trial. The put check stays free.
+                Tap one to tailor your 7-day Pro trial—live strikes, expiration alerts, and roll simulations.
               </Text>
 
-              {/* Push Alert Preview Card */}
-              <View style={styles.alertCard}>
-                <View style={styles.alertHeader}>
-                  <View style={styles.alertIconCircle}>
-                    <Bell color="#F59E0B" size={16} />
-                  </View>
-                  <View style={{ flex: 1, marginLeft: 10 }}>
-                    <Text style={styles.alertApp}>CSP ALERT</Text>
-                    <Text style={styles.alertTitle}>MSFT $400 Put Expiring Soon</Text>
-                  </View>
-                  <Text style={styles.alertTime}>3d Left</Text>
-                </View>
-                <Text style={styles.alertBody}>
-                  This reminder is part of the 7-day Pro trial. It tells you a put is close to expiration.
-                </Text>
-
-                <View style={styles.rollSimPill}>
-                  <Layers color="#10B981" size={13} style={{ marginRight: 6 }} />
-                  <Text style={styles.rollSimText}>Then check a roll. You place the order with your broker.</Text>
-                </View>
+              {/* 1-Tap Goal Picker Cards */}
+              <View style={styles.goalList}>
+                {GOAL_OPTIONS.map((opt) => {
+                  const isSelected = selectedGoal === opt.id;
+                  return (
+                    <TouchableOpacity
+                      key={opt.id}
+                      style={[styles.goalCard, isSelected && styles.goalCardSelected]}
+                      onPress={() => onSelectGoal?.(opt.id)}
+                      activeOpacity={0.85}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.goalCardTitle, isSelected && styles.goalCardTitleSelected]}>
+                          {opt.title}
+                        </Text>
+                        <Text style={styles.goalCardDesc}>{opt.desc}</Text>
+                      </View>
+                      <View style={[styles.goalRadio, isSelected && styles.goalRadioSelected]}>
+                        {isSelected && <CheckCircle2 color="#10B981" size={18} />}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             </View>
           )}
@@ -528,6 +553,51 @@ const styles = StyleSheet.create({
     backgroundColor: '#1E293B',
     marginLeft: 15,
     marginVertical: 4,
+  },
+  goalList: {
+    width: '100%',
+    gap: 10,
+  },
+  goalCard: {
+    width: '100%',
+    backgroundColor: '#161E2E',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1.5,
+    borderColor: '#1E293B',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  goalCardSelected: {
+    borderColor: '#10B981',
+    backgroundColor: '#0F291E',
+  },
+  goalCardTitle: {
+    color: '#F8FAFC',
+    fontSize: 14,
+    fontWeight: '700',
+    marginBottom: 2,
+  },
+  goalCardTitleSelected: {
+    color: '#6EE7B7',
+  },
+  goalCardDesc: {
+    color: '#94A3B8',
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  goalRadio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#334155',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 10,
+  },
+  goalRadioSelected: {
+    borderColor: 'transparent',
   },
   alertCard: {
     width: '100%',
